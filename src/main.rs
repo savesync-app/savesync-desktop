@@ -13,6 +13,8 @@ mod bridge;
 mod demo;
 mod fmt;
 mod i18n;
+#[cfg(test)]
+mod scroll_tests;
 mod ui;
 mod views;
 
