@@ -7,6 +7,8 @@ use savesync_core::sync::{EngineStatus, Phase, SourceState, SourceStatus, SyncRe
 pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("connect", |s| {
         s.booted = true;
+        // Not this machine's host name in a screenshot.
+        s.device_name = rune::TextEdit::new("Gaming PC");
     }),
     ("library", |s| fill(s, Page::Library)),
     ("game", |s| {
