@@ -225,7 +225,7 @@ pub fn segmented<S: 'static>(
     p: &Pal,
     key: &str,
     current: &str,
-    options: &[(&'static str, &'static str)],
+    options: &[(&'static str, String)],
     on_select: impl Fn(&'static str) -> Box<dyn Fn(&mut S, &mut rune::Tx)>,
 ) -> El {
     let mut seg = row().key(key).padding(3.0).gap(2.0).radius(10.0).fill(p.surface2).border(1.0, p.border);
@@ -235,7 +235,7 @@ pub fn segmented<S: 'static>(
         let mut opt = row()
             .key(format!("{key}-{value}"))
             .role("radio")
-            .label(*label)
+            .label(label.as_str())
             .checked(active)
             .h(26.0)
             .px(11.0)

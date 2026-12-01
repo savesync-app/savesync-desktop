@@ -12,6 +12,7 @@ mod autostart;
 mod bridge;
 mod demo;
 mod fmt;
+mod i18n;
 mod ui;
 mod views;
 
@@ -70,6 +71,8 @@ pub struct Prefs {
     pub autostart: bool,
     pub custom: Vec<CustomSource>,
     pub library_dirs: BTreeMap<String, Vec<PathBuf>>,
+    /// The language picked in Settings; None: the system's.
+    pub language: Option<String>,
 }
 
 pub struct Detail {
@@ -254,6 +257,18 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let headless = args.iter().any(|a| HEADLESS_FLAGS.contains(&a.as_str()));
     let minimized = args.iter().any(|a| a == "--minimized");
+    // The language picked in Settings, else the system's. Previews (`--snap`) are English, as the
+    // README's pictures are; SAVESYNC_LANG=de shows them in another language.
+    let lang = match std::env::var("SAVESYNC_LANG").ok().and_then(|c| savesync_core::i18n::Lang::from_code(&c)) {
+        Some(l) => l,
+        None if headless => savesync_core::i18n::Lang::En,
+        None => i18n::resolve(savesync_core::config::AppPaths::detect().load_config().ok().and_then(|c| c.language).as_deref()),
+    };
+    i18n::set(lang);
+    if headless {
+        // "Automatic" in a preview stands for its language, not the one of this computer.
+        i18n::pin_system(lang);
+    }
 
     let spec = AppSpec {
         min_size: Some((900.0, 600.0)),
@@ -286,10 +301,10 @@ fn main() {
         let spec = TraySpec::new("app.savesync.desktop", "SaveSync", tray_icon())
             .tooltip("SaveSync")
             .menu(vec![
-                TrayItem::action("open", "Open SaveSync"),
-                TrayItem::action("sync", "Sync now"),
+                TrayItem::action("open", i18n::t("Open SaveSync")),
+                TrayItem::action("sync", i18n::t("Sync now")),
                 TrayItem::Separator,
-                TrayItem::action("quit", "Quit SaveSync"),
+                TrayItem::action("quit", i18n::t("Quit SaveSync")),
             ]);
         match Tray::new(spec, move |event| match event {
             TrayEvent::Activate { token } => match token {

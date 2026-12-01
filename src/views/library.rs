@@ -2,6 +2,7 @@
 
 use super::{cover, page, page_head};
 use crate::ui::{self, ty, Pal, Variant};
+use crate::i18n::{t, tf, tn};
 use crate::{fmt, Page, State};
 use rune::{col, el, row, text, El};
 use savesync_core::model::Game;
@@ -15,10 +16,15 @@ pub fn view(s: &State, p: &Pal) -> El {
         d.dedup();
         d.len()
     };
-    let sub = format!("{} · {} of saves · {}", fmt::plural(s.games.len(), "game"), fmt::bytes(total), fmt::plural(devices, "device"));
+    let sub = format!(
+        "{} · {} · {}",
+        tn(s.games.len() as u64, "{n} game", "{n} games"),
+        tf("{size} of saves", &[("size", &fmt::bytes(total))]),
+        tn(devices as u64, "{n} device", "{n} devices")
+    );
 
-    let search = row().w(240.0).gap(8.0).center_y().child(ui::input(p, &s.search, "search", "Search games").on_edit(|s: &mut State| &mut s.search));
-    let sort = ui::segmented::<State>(p, "sort", s.sort, &[("recent", "Recent"), ("name", "A–Z"), ("size", "Size")], |v| {
+    let search = row().w(240.0).gap(8.0).center_y().child(ui::input(p, &s.search, "search", &t("Search games")).on_edit(|s: &mut State| &mut s.search));
+    let sort = ui::segmented::<State>(p, "sort", s.sort, &[("recent", t("Recent")), ("name", t("A–Z")), ("size", t("Size"))], |v| {
         Box::new(move |s: &mut State, _| s.sort = v)
     });
     let syncing = s.status.phase == Phase::Syncing;
@@ -27,20 +33,20 @@ pub fn view(s: &State, p: &Pal) -> El {
         .gap(12.0)
         .center_y()
         .flex_wrap()
-        .child(page_head(p, "Library", &sub))
+        .child(page_head(p, &t("Library"), &sub))
         .child(search)
         .child(sort)
         .child(
-            ui::button(p, "lib-sync", if syncing { "Syncing…" } else { "Sync now" }, Variant::Primary)
+            ui::button(p, "lib-sync", &if syncing { t("Syncing…") } else { t("Sync now") }, Variant::Primary)
                 .on_press(|s: &mut State| s.sync(None)),
         );
 
     let mut out = page(p).child(head);
 
     if s.status.phase == Phase::Offline {
-        out = out.child(banner(p.warn, "The server is not reachable. Saves sync as soon as it is back."));
+        out = out.child(banner(p.warn, &t("The server is not reachable. Saves sync as soon as it is back.")));
     } else if let (Phase::Error, Some(e)) = (s.status.phase, &s.status.last_error) {
-        out = out.child(banner(p.danger, e));
+        out = out.child(banner(p.danger, &crate::i18n::msg(e)));
     }
 
     // System filter chips.
@@ -48,7 +54,7 @@ pub fn view(s: &State, p: &Pal) -> El {
     systems.sort();
     systems.dedup();
     if systems.len() > 1 {
-        let mut chips = row().gap(8.0).flex_wrap().child(chip(p, "all", "All", s.games.len(), None, s.system_filter == "all"));
+        let mut chips = row().gap(8.0).flex_wrap().child(chip(p, "all", &t("All"), s.games.len(), None, s.system_filter == "all"));
         for sys in systems {
             let n = s.games.iter().filter(|g| g.system == sys).count();
             chips = chips.child(chip(p, sys, ui::system_short(sys), n, Some(ui::system_color(sys)), s.system_filter == sys));
@@ -68,7 +74,7 @@ pub fn view(s: &State, p: &Pal) -> El {
         return out.child(empty(p, syncing));
     }
     if games.is_empty() {
-        return out.child(text(format!("No game matches “{}”.", s.search.text)).font(ty::BODY).color(p.text2));
+        return out.child(text(tf("No game matches “{query}”.", &[("query", &s.search.text)])).font(ty::BODY).color(p.text2));
     }
     let mut grid = col().key("grid").w_full().auto_fill_columns(168.0).gaps(28.0, 22.0);
     for g in games {
@@ -189,9 +195,9 @@ fn empty(p: &Pal, syncing: bool) -> El {
         .radius(ui::R_LG)
         .border(1.0, p.border_strong)
         .child(col().size(56.0, 56.0).center().radius(16.0).fill(p.accent_soft).child(ui::icon("gamepad", 26.0, p.accent)))
-        .child(text(if syncing { "Looking for saves…" } else { "No saves found yet" }).font(ty::H2).color(p.text))
+        .child(text(if syncing { t("Looking for saves…") } else { t("No saves found yet") }).font(ty::H2).color(p.text))
         .child(
-            col().w_full().max_w(460.0).child(ui::para("SaveSync finds Steam, Eden, Lichii, Ryujinx, Hydra, AnkerGames, recomps and RetroArch saves on its own. Anything else can be added as a folder.", ty::BODY, p.text2)),
+            col().w_full().max_w(460.0).child(ui::para(t("SaveSync finds Steam, Eden, Lichii, Ryujinx, Hydra, AnkerGames, recomps and RetroArch saves on its own. Anything else can be added as a folder."), ty::BODY, p.text2)),
         )
-        .child(ui::button(p, "empty-add", "Add a folder", Variant::Secondary).on_press(|s: &mut State| s.go(Page::Device)))
+        .child(ui::button(p, "empty-add", &t("Add a folder"), Variant::Secondary).on_press(|s: &mut State| s.go(Page::Device)))
 }

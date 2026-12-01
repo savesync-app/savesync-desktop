@@ -1,32 +1,46 @@
-//! Formatting helpers, same wording as the web console.
+//! Formatting helpers, same wording as the web console, in the app's language.
 
+use crate::i18n::{t, tf, tn};
 use savesync_core::model::{SnapshotKind, SyncMode};
 use savesync_core::sync::SourceState;
 
 pub fn time_ago(ms: Option<i64>, now: i64) -> String {
-    let Some(ms) = ms.filter(|m| *m > 0) else { return "never".into() };
+    let Some(ms) = ms.filter(|m| *m > 0) else { return t("never") };
     let s = (now - ms) / 1000;
     let a = s.abs();
     let (n, unit) = match a {
-        0..=44 => return "just now".into(),
-        45..=3599 => ((a + 30) / 60, "minute"),
-        3600..=86_399 => ((a + 1800) / 3600, "hour"),
-        86_400..=2_591_999 => ((a + 43_200) / 86_400, "day"),
-        2_592_000..=31_535_999 => (a / 2_592_000, "month"),
-        _ => (a / 31_536_000, "year"),
+        0..=44 => return t("just now"),
+        45..=3599 => ((a + 30) / 60, 0),
+        3600..=86_399 => ((a + 1800) / 3600, 1),
+        86_400..=2_591_999 => ((a + 43_200) / 86_400, 2),
+        2_592_000..=31_535_999 => (a / 2_592_000, 3),
+        _ => (a / 31_536_000, 4),
     };
-    let n = n.max(1);
-    let plural = if n == 1 { "" } else { "s" };
-    if s >= 0 { format!("{n} {unit}{plural} ago") } else { format!("in {n} {unit}{plural}") }
+    let n = n.max(1) as u64;
+    match (s >= 0, unit) {
+        (true, 0) => tn(n, "{n} minute ago", "{n} minutes ago"),
+        (true, 1) => tn(n, "{n} hour ago", "{n} hours ago"),
+        (true, 2) => tn(n, "{n} day ago", "{n} days ago"),
+        (true, 3) => tn(n, "{n} month ago", "{n} months ago"),
+        (true, _) => tn(n, "{n} year ago", "{n} years ago"),
+        (false, 0) => tn(n, "in {n} minute", "in {n} minutes"),
+        (false, 1) => tn(n, "in {n} hour", "in {n} hours"),
+        (false, 2) => tn(n, "in {n} day", "in {n} days"),
+        (false, 3) => tn(n, "in {n} month", "in {n} months"),
+        (false, _) => tn(n, "in {n} year", "in {n} years"),
+    }
 }
 
+const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 pub fn date_time(ms: i64) -> String {
-    use chrono::TimeZone;
-    chrono::Local
-        .timestamp_millis_opt(ms)
-        .single()
-        .map(|d| d.format("%-d %b %Y, %H:%M").to_string())
-        .unwrap_or_default()
+    use chrono::{Datelike, TimeZone};
+    let Some(d) = chrono::Local.timestamp_millis_opt(ms).single() else { return String::new() };
+    let month = t(MONTHS[d.month0() as usize]);
+    tf(
+        "{day} {month} {year}, {time}",
+        &[("day", &d.day().to_string()), ("month", &month), ("year", &d.year().to_string()), ("time", &d.format("%H:%M").to_string())],
+    )
 }
 
 pub fn bytes(n: u64) -> String {
@@ -40,21 +54,24 @@ pub fn bytes(n: u64) -> String {
         v /= 1024.0;
         i += 1;
     }
-    if v < 10.0 { format!("{v:.1} {}", units[i]) } else { format!("{} {}", v.round(), units[i]) }
+    if v < 10.0 {
+        let v = format!("{v:.1}");
+        // Every language but English writes a decimal comma.
+        let v = if crate::i18n::current() == savesync_core::i18n::Lang::En { v } else { v.replace('.', ",") };
+        format!("{v} {}", units[i])
+    } else {
+        format!("{} {}", v.round(), units[i])
+    }
 }
 
-pub fn plural(n: usize, one: &str) -> String {
-    format!("{n} {one}{}", if n == 1 { "" } else { "s" })
-}
-
-pub fn kind_label(k: SnapshotKind) -> &'static str {
-    match k {
+pub fn kind_label(k: SnapshotKind) -> String {
+    t(match k {
         SnapshotKind::Auto => "Auto",
         SnapshotKind::Manual => "Manual",
         SnapshotKind::Restore => "Restored",
         SnapshotKind::Conflict => "Conflict copy",
         SnapshotKind::Import => "Imported",
-    }
+    })
 }
 
 pub fn mode_value(m: SyncMode) -> &'static str {
@@ -73,8 +90,8 @@ pub fn mode_from(v: &str) -> SyncMode {
     }
 }
 
-pub fn state_label(s: SourceState) -> &'static str {
-    match s {
+pub fn state_label(s: SourceState) -> String {
+    t(match s {
         SourceState::Synced => "Up to date",
         SourceState::Uploaded => "Uploaded",
         SourceState::Downloaded => "Downloaded",
@@ -84,7 +101,7 @@ pub fn state_label(s: SourceState) -> &'static str {
         SourceState::Off => "Off",
         SourceState::Paused => "Paused",
         SourceState::Error => "Error",
-    }
+    })
 }
 
 pub fn platform_label(p: &str) -> &str {

@@ -3,25 +3,26 @@
 use super::cover;
 use crate::bridge::Cmd;
 use crate::ui::{self, ty, Pal, Variant};
+use crate::i18n::{t, tf, tn};
 use crate::{fmt, Confirm, ConfirmAction, Page, State};
 use rune::{col, el, row, text, El};
 use savesync_core::model::{Snapshot, SnapshotKind, SourceInfo, SyncMode};
 
 pub fn view(s: &State, p: &Pal) -> El {
     let Some(d) = &s.detail else {
-        return col().w_full().padding(40.0).child(text("Loading…").font(ty::BODY).color(p.text3));
+        return col().w_full().padding(40.0).child(text(t("Loading…")).font(ty::BODY).color(p.text3));
     };
     let g = &d.game;
 
     let back = row()
         .key("back")
         .role("link")
-        .label("Back to library")
+        .label(t("Back to library"))
         .gap(6.0)
         .center_y()
         .cursor(rune::Cursor::Pointer)
         .child(ui::icon("back", 16.0, p.text2))
-        .child(text("Library").font(ty::BODY_M).color(p.text2))
+        .child(text(t("Library")).font(ty::BODY_M).color(p.text2))
         .on_press(|s: &mut State| s.go(Page::Library));
 
     let mut badges = row().gap(8.0).child(ui::badge(p, ui::system_short(&g.system), None, Some(ui::system_color(&g.system))));
@@ -37,10 +38,10 @@ pub fn view(s: &State, p: &Pal) -> El {
     let stats = row()
         .gap(30.0)
         .flex_wrap()
-        .child(stat(p, "Current save", &fmt::bytes(g.head_size), &fmt::plural(g.head_files as usize, "file")))
-        .child(stat(p, "Checkpoints", &g.snapshot_count.to_string(), "kept on the server"))
-        .child(stat(p, "Last change", &fmt::time_ago(Some(g.updated_at), s.now), g.last_device.as_deref().unwrap_or("–")))
-        .child(stat(p, "Devices", &devices.to_string(), &fmt::plural(g.sources.len(), "location")));
+        .child(stat(p, &t("Current save"), &fmt::bytes(g.head_size), &tn(g.head_files as u64, "{n} file", "{n} files")))
+        .child(stat(p, &t("Checkpoints"), &g.snapshot_count.to_string(), &t("kept on the server")))
+        .child(stat(p, &t("Last change"), &fmt::time_ago(Some(g.updated_at), s.now), g.last_device.as_deref().unwrap_or("–")))
+        .child(stat(p, &t("Devices"), &devices.to_string(), &tn(g.sources.len() as u64, "{n} location", "{n} locations")));
 
     let id = g.id.clone();
     let head_id = d.snapshots.iter().find(|x| x.is_head).map(|x| x.id.clone());
@@ -49,13 +50,13 @@ pub fn view(s: &State, p: &Pal) -> El {
     if let Some(h) = head_id {
         let gid = id.clone();
         actions = actions.child(
-            ui::button(p, "dl-current", "Download save", Variant::Primary)
+            ui::button(p, "dl-current", &t("Download save"), Variant::Primary)
                 .on_press(move |s: &mut State| s.send(Cmd::Download(gid.clone(), h.clone()))),
         );
     }
     let gid = id.clone();
     actions = actions.child(
-        ui::button(p, "sync-game", if syncing { "Syncing…" } else { "Sync now" }, Variant::Secondary)
+        ui::button(p, "sync-game", &if syncing { t("Syncing…") } else { t("Sync now") }, Variant::Secondary)
             .on_press(move |s: &mut State| s.sync(Some(gid.clone()))),
     );
 
@@ -110,7 +111,7 @@ fn checkpoints(s: &State, p: &Pal, d: &crate::Detail) -> El {
         .px(22.0)
         .py(18.0)
         .center_y()
-        .child(ui::section_title(p, "Checkpoints").grow(1.0))
+        .child(ui::section_title(p, &t("Checkpoints")).grow(1.0))
         .child(
             row().gap(6.0).center_y()
                 .child(ui::icon("check", 14.0, p.ok))
@@ -118,7 +119,7 @@ fn checkpoints(s: &State, p: &Pal, d: &crate::Detail) -> El {
         );
     let mut list = col().w_full().py(8.0);
     if d.snapshots.is_empty() {
-        list = list.child(text("Loading checkpoints…").font(ty::BODY).color(p.text3).px(22.0).py(12.0));
+        list = list.child(text(t("Loading checkpoints…")).font(ty::BODY).color(p.text3).px(22.0).py(12.0));
     }
     let n = d.snapshots.len();
     for (i, snap) in d.snapshots.iter().enumerate() {
@@ -129,8 +130,11 @@ fn checkpoints(s: &State, p: &Pal, d: &crate::Detail) -> El {
 
 fn retention_text(d: &crate::Detail) -> String {
     match d.game.retention {
-        Some(r) => format!("This game keeps the last {}, {} daily, {} weekly", r.keep_last, r.keep_daily, r.keep_weekly),
-        None => "Old checkpoints are cleaned up by the server's rules".into(),
+        Some(r) => tf(
+            "This game keeps the last {last}, {daily} daily, {weekly} weekly",
+            &[("last", &r.keep_last.to_string()), ("daily", &r.keep_daily.to_string()), ("weekly", &r.keep_weekly.to_string())],
+        ),
+        None => t("Old checkpoints are cleaned up by the server's rules"),
     }
 }
 
@@ -156,25 +160,25 @@ fn checkpoint(s: &State, p: &Pal, d: &crate::Detail, snap: &Snapshot, first: boo
         .child(text(fmt::time_ago(Some(snap.created_at), s.now)).font(ty::BODY_M).color(p.text))
         .child(text(fmt::date_time(snap.created_at)).font(ty::SMALL).color(p.text3));
     if snap.is_head {
-        line1 = line1.child(ui::badge(p, "Current", Some(p.accent), None));
+        line1 = line1.child(ui::badge(p, &t("Current"), Some(p.accent), None));
     }
     if snap.pinned {
-        line1 = line1.child(ui::badge(p, "Pinned", Some(p.info), None));
+        line1 = line1.child(ui::badge(p, &t("Pinned"), Some(p.info), None));
     }
     if snap.kind != SnapshotKind::Auto {
         let tone = if snap.kind == SnapshotKind::Conflict { Some(p.warn) } else { None };
-        line1 = line1.child(ui::badge(p, fmt::kind_label(snap.kind), tone, None));
+        line1 = line1.child(ui::badge(p, &fmt::kind_label(snap.kind), tone, None));
     }
-    let mut parts = vec![snap.device_name.clone().unwrap_or_else(|| "Unknown device".into())];
+    let mut parts = vec![snap.device_name.clone().unwrap_or_else(|| t("Unknown device"))];
     if let Some(src) = &snap.source_label {
         parts.push(src.clone());
     }
     parts.push(fmt::bytes(snap.total_size));
-    parts.push(fmt::plural(snap.file_count as usize, "file"));
+    parts.push(tn(snap.file_count as u64, "{n} file", "{n} files"));
     let line2 = parts.join(" · ");
     let mut texts = col().gap(3.0).grow(1.0).min_w(0.0).child(line1).child(text(line2).font(ty::SMALL).color(p.text2));
     if let Some(label) = &snap.label {
-        texts = texts.child(ui::para(label.clone(), ty::SMALL, p.text));
+        texts = texts.child(ui::para(crate::i18n::msg(label), ty::SMALL, p.text));
     }
     let (g2, s2) = (gid.clone(), sid.clone());
     let main = row()
@@ -192,31 +196,31 @@ fn checkpoint(s: &State, p: &Pal, d: &crate::Detail, snap: &Snapshot, first: boo
     let mut tools = row().gap(2.0).pt(6.0);
     {
         let (g, sn, pinned) = (gid.clone(), sid.clone(), snap.pinned);
-        tools = tools.child(tool(p, &format!("pin-{}", snap.id), "pin", if pinned { "Unpin" } else { "Pin (keep forever)" }, if pinned { p.info } else { p.text3 })
+        tools = tools.child(tool(p, &format!("pin-{}", snap.id), "pin", &if pinned { t("Unpin") } else { t("Pin (keep forever)") }, if pinned { p.info } else { p.text3 })
             .on_press(move |s: &mut State| s.send(Cmd::Pin(g.clone(), sn.clone(), !pinned))));
     }
     {
         let (g, sn) = (gid.clone(), sid.clone());
-        tools = tools.child(tool(p, &format!("dl-{}", snap.id), "download", "Download as ZIP", p.text3)
+        tools = tools.child(tool(p, &format!("dl-{}", snap.id), "download", &t("Download as ZIP"), p.text3)
             .on_press(move |s: &mut State| s.send(Cmd::Download(g.clone(), sn.clone()))));
     }
     if !snap.is_head {
         let (g, sn, when) = (gid.clone(), sid.clone(), fmt::date_time(snap.created_at));
-        tools = tools.child(tool(p, &format!("restore-{}", snap.id), "restore", "Restore", p.text3).on_press(move |s: &mut State| {
+        tools = tools.child(tool(p, &format!("restore-{}", snap.id), "restore", &t("Restore"), p.text3).on_press(move |s: &mut State| {
             s.confirm = Some(Confirm {
-                title: "Restore this checkpoint?".into(),
-                message: format!("The save from {when} becomes the current one and your devices download it on their next sync. Nothing is lost: today's save stays in the history."),
-                confirm: "Restore".into(),
+                title: t("Restore this checkpoint?"),
+                message: tf("The save from {when} becomes the current one and your devices download it on their next sync. Nothing is lost: today's save stays in the history.", &[("when", &when)]),
+                confirm: t("Restore"),
                 danger: false,
                 action: ConfirmAction::Restore(g.clone(), sn.clone()),
             })
         }));
         let (g, sn, when) = (gid.clone(), sid.clone(), fmt::date_time(snap.created_at));
-        tools = tools.child(tool(p, &format!("del-{}", snap.id), "trash", "Delete", p.text3).on_press(move |s: &mut State| {
+        tools = tools.child(tool(p, &format!("del-{}", snap.id), "trash", &t("Delete"), p.text3).on_press(move |s: &mut State| {
             s.confirm = Some(Confirm {
-                title: "Delete checkpoint?".into(),
-                message: format!("The checkpoint from {when} is deleted for good."),
-                confirm: "Delete".into(),
+                title: t("Delete checkpoint?"),
+                message: tf("The checkpoint from {when} is deleted for good.", &[("when", &when)]),
+                confirm: t("Delete"),
                 danger: true,
                 action: ConfirmAction::DeleteSnapshot(g.clone(), sn.clone()),
             })
@@ -238,15 +242,15 @@ fn checkpoint(s: &State, p: &Pal, d: &crate::Detail, snap: &Snapshot, first: boo
                     );
                 }
                 if list.len() > 200 {
-                    files = files.child(text(format!("… and {} more", list.len() - 200)).font(ty::SMALL).color(p.text3));
+                    files = files.child(text(tf("… and {count} more", &[("count", &(list.len() - 200).to_string())])).font(ty::SMALL).color(p.text3));
                 }
             }
-            _ => files = files.child(text("Loading files…").font(ty::SMALL).color(p.text3)),
+            _ => files = files.child(text(t("Loading files…")).font(ty::SMALL).color(p.text3)),
         }
         entry = entry.child(
             col().ml(32.0).mb(12.0).mt(2.0).padding(14.0).gap(8.0).radius(ui::R).fill(p.surface2).border(1.0, p.border)
                 .transition(rune::Transition::opacity())
-                .child(ui::caps(p, "Files"))
+                .child(ui::caps(p, &t("Files")))
                 .child(files),
         );
     }
@@ -287,9 +291,9 @@ fn sources(s: &State, p: &Pal, list: &[SourceInfo]) -> El {
             None => devices.push((&src.device_id, vec![src])),
         }
     }
-    let mut out = ui::card(p).padding(20.0).gap(16.0).child(ui::section_title(p, "Where it's saved"));
+    let mut out = ui::card(p).padding(20.0).gap(16.0).child(ui::section_title(p, &t("Where it's saved")));
     if devices.is_empty() {
-        out = out.child(ui::para("No device has reported this game yet.", ty::SMALL, p.text2));
+        out = out.child(ui::para(t("No device has reported this game yet."), ty::SMALL, p.text2));
     }
     for (_, srcs) in devices {
         let first = srcs[0];
@@ -300,21 +304,21 @@ fn sources(s: &State, p: &Pal, list: &[SourceInfo]) -> El {
                 .child(
                     col().grow(1.0).min_w(0.0)
                         .child(text(first.device_name.clone()).font(ty::BODY_M).color(p.text))
-                        .child(text(format!("{} · seen {}", fmt::platform_label(&first.platform), fmt::time_ago(Some(first.last_seen), s.now))).font(ty::SMALL).color(p.text3)),
+                        .child(text(format!("{} · {}", fmt::platform_label(&first.platform), tf("seen {when}", &[("when", &fmt::time_ago(Some(first.last_seen), s.now))]))).font(ty::SMALL).color(p.text3)),
                 ),
         );
         for src in srcs {
             let (label, tone) = match src.mode {
-                SyncMode::Sync => ("Sync", p.ok),
-                SyncMode::Backup => ("Backup only", p.info),
-                SyncMode::Off => ("Off", p.text3),
+                SyncMode::Sync => (t("Sync"), p.ok),
+                SyncMode::Backup => (t("Backup only"), p.info),
+                SyncMode::Off => (t("Off"), p.text3),
             };
             dev = dev.child(
                 col().ml(42.0).px(12.0).py(10.0).gap(6.0).radius(10.0).fill(p.surface2).border(1.0, p.border).min_w(0.0)
                     .child(
                         row().gap(8.0).center_y()
                             .child(text(src.label.clone()).font(ty::SMALL_M).color(p.text).grow(1.0).truncate())
-                            .child(ui::badge(p, label, Some(tone), None)),
+                            .child(ui::badge(p, &label, Some(tone), None)),
                     )
                     .child(text(src.root.clone()).font(ty::MONO).color(p.text3).truncate_head()),
             );
@@ -326,8 +330,8 @@ fn sources(s: &State, p: &Pal, list: &[SourceInfo]) -> El {
 
 fn hint(p: &Pal) -> El {
     ui::card(p).padding(20.0).gap(6.0)
-        .child(text("One game, one save").font(ty::BODY_M).color(p.text))
+        .child(text(t("One game, one save")).font(ty::BODY_M).color(p.text))
         .child(
-            ui::para("All places that hold this game (emulators, recomps, Steam, Hydra and your other devices) share one save and one history. Duplicates can be merged in the web console.", ty::SMALL, p.text2),
+            ui::para(t("All places that hold this game (emulators, recomps, Steam, Hydra and your other devices) share one save and one history. Duplicates can be merged in the web console."), ty::SMALL, p.text2),
         )
 }

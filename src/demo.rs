@@ -173,6 +173,7 @@ fn fill(s: &mut State, page: Page) {
         autostart: true,
         custom: vec![],
         library_dirs: [("hydra".to_string(), vec!["D:/Games/Hydra".into()])].into_iter().collect(),
+        language: None,
     });
 }
 

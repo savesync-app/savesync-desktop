@@ -2,13 +2,14 @@
 
 use super::{page, page_head};
 use crate::ui::{self, ty, Pal};
+use crate::i18n::{msg, t};
 use crate::{fmt, Page, State};
 use rune::{col, row, text, El};
 
 pub fn view(s: &State, p: &Pal) -> El {
-    let mut out = page(p).child(page_head(p, "Activity", "Every upload, download, conflict and restore across your devices."));
+    let mut out = page(p).child(page_head(p, &t("Activity"), &t("Every upload, download, conflict and restore across your devices.")));
     if s.activity.is_empty() {
-        return out.child(ui::para("Nothing happened yet. As soon as a device syncs, you will see it here.", ty::BODY, p.text2));
+        return out.child(ui::para(t("Nothing happened yet. As soon as a device syncs, you will see it here."), ty::BODY, p.text2));
     }
     let mut list = ui::card(p).padding(6.0);
     for a in s.activity.iter().take(150) {
@@ -30,7 +31,7 @@ pub fn view(s: &State, p: &Pal) -> El {
             }
             texts = texts.child(title);
         }
-        texts = texts.child(ui::para(a.message.clone(), ty::SMALL, p.text2));
+        texts = texts.child(ui::para(msg(&a.message), ty::SMALL, p.text2));
         list = list.child(
             row().key(format!("act-{}", a.id)).px(12.0).py(10.0).gap(12.0).center_y().radius(10.0).hover_fill(p.hover)
                 .child(col().size(32.0, 32.0).center().radius(9.0).fill(color.alpha(0.14)).child(ui::icon(icon, 16.0, color)))

@@ -8,6 +8,7 @@ mod library;
 mod settings;
 
 use crate::bridge::Cmd;
+use crate::i18n::{t, tf};
 use crate::ui::{self, ty, Pal, Variant};
 use crate::{fmt, ConfirmAction, Page, State, Tone};
 use rune::{col, el, row, text, Cx, El, ScrollSpec, SurfaceFit};
@@ -72,10 +73,10 @@ pub fn page_head(p: &Pal, title: &str, sub: &str) -> El {
 
 fn sidebar(s: &State, p: &Pal) -> El {
     let nav = [
-        (Page::Library, "Library", "library"),
-        (Page::Device, "This device", "device"),
-        (Page::Activity, "Activity", "activity"),
-        (Page::Settings, "Settings", "settings"),
+        (Page::Library, t("Library"), "library"),
+        (Page::Device, t("This device"), "device"),
+        (Page::Activity, t("Activity"), "activity"),
+        (Page::Settings, t("Settings"), "settings"),
     ];
     let mut items = col().gap(2.0);
     for (target, label, icon) in nav {
@@ -83,12 +84,12 @@ fn sidebar(s: &State, p: &Pal) -> El {
             (Page::Game(_), Page::Library) => true,
             (a, b) => a == b,
         };
-        let t = target.clone();
+        let to = target.clone();
         items = items.child(
             row()
                 .key(format!("nav-{icon}"))
                 .role("link")
-                .label(label)
+                .label(label.as_str())
                 .focusable(true)
                 .h(38.0)
                 .px(12.0)
@@ -100,20 +101,20 @@ fn sidebar(s: &State, p: &Pal) -> El {
                 .cursor(rune::Cursor::Pointer)
                 .child(ui::icon(icon, 18.0, if active { p.accent } else { p.text2 }))
                 .child(text(label).font(ty::BODY_M).color(if active { p.text } else { p.text2 }))
-                .on_press(move |s: &mut State| s.go(t.clone())),
+                .on_press(move |s: &mut State| s.go(to.clone())),
         );
     }
 
     let st = &s.status;
     let (status_text, status_color, status_icon) = match st.phase {
-        Phase::Syncing => (st.progress.clone().unwrap_or_else(|| "Syncing…".into()), p.accent, "sync"),
-        Phase::Offline => ("Server not reachable".into(), p.danger, "alert"),
-        Phase::Paused => ("Sync paused".into(), p.warn, "pause"),
-        Phase::Error => (st.last_error.clone().unwrap_or_else(|| "Sync failed".into()), p.danger, "alert"),
+        Phase::Syncing => (st.progress.as_deref().map(crate::i18n::msg).unwrap_or_else(|| t("Syncing…")), p.accent, "sync"),
+        Phase::Offline => (t("Server not reachable"), p.danger, "alert"),
+        Phase::Paused => (t("Sync paused"), p.warn, "pause"),
+        Phase::Error => (st.last_error.as_deref().map(crate::i18n::msg).unwrap_or_else(|| t("Sync failed")), p.danger, "alert"),
         _ => (
             match st.last_run {
-                Some(t) => format!("Synced {}", fmt::time_ago(Some(t), s.now)),
-                None => "Waiting for first sync".into(),
+                Some(at) => tf("Synced {when}", &[("when", &fmt::time_ago(Some(at), s.now))]),
+                None => t("Waiting for first sync"),
             },
             p.ok,
             "check",
@@ -129,10 +130,11 @@ fn sidebar(s: &State, p: &Pal) -> El {
         .child(
             row().gap(8.0).center_y()
                 .child(ui::icon(status_icon, 16.0, status_color))
-                .child(text(status_text).font(ty::SMALL).color(p.text2).truncate().grow(1.0)),
+                // Two lines: "Synced 2 minutes ago" is longer in most languages.
+                .child(text(status_text).font(ty::SMALL).color(p.text2).max_lines(2).grow(1.0)),
         )
         .child(
-            ui::button(p, "sync-now", if syncing { "Syncing…" } else { "Sync now" }, Variant::Secondary)
+            ui::button(p, "sync-now", &if syncing { t("Syncing…") } else { t("Sync now") }, Variant::Secondary)
                 .w_full()
                 .h(32.0)
                 .on_press(|s: &mut State| s.sync(None)),
@@ -207,7 +209,7 @@ fn confirm(p: &Pal, title: &str, message: &str, label: &str, danger: bool) -> El
         )
         .child(
             row().px(22.0).py(14.0).gap(10.0).justify_end().fill(p.surface2)
-                .child(ui::button(p, "confirm-cancel", "Cancel", Variant::Ghost).on_press(|s: &mut State| s.confirm = None))
+                .child(ui::button(p, "confirm-cancel", &t("Cancel"), Variant::Ghost).on_press(|s: &mut State| s.confirm = None))
                 .child(
                     ui::button(p, "confirm-ok", label, if danger { Variant::Danger } else { Variant::Primary })
                         .on_press(|s: &mut State| run_confirm(s)),

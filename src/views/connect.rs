@@ -1,6 +1,7 @@
 //! First start: connect this device to the SaveSync server (address + pairing code).
 
 use crate::bridge::Cmd;
+use crate::i18n::t;
 use crate::ui::{self, ty, Pal, Variant};
 use crate::State;
 use rune::{col, row, text, El};
@@ -16,9 +17,9 @@ pub fn view(s: &State, p: &Pal) -> El {
         .border(1.0, p.border_strong)
         .shadow(30.0, 80.0, p.shadow)
         .child(ui::logo(46.0))
-        .child(text("Connect to your server").font(ty::H1).color(p.text))
+        .child(text(t("Connect to your server")).font(ty::H1).color(p.text))
         .child(
-            ui::para("Enter the address of your SaveSync server and a pairing code from its web console (Devices → Add device). The admin password works too.", ty::BODY, p.text2),
+            ui::para(t("Enter the address of your SaveSync server and a pairing code from its web console (Devices → Add device). The admin password works too."), ty::BODY, p.text2),
         )
         .child(field(p, "Server address", "Port 7283 is added automatically.", ui::input(p, &s.server, "server", "nas.local or 192.168.1.10").on_edit(|s: &mut State| &mut s.server)))
         .child(field(p, "Pairing code or admin password", "", ui::input(p, &s.secret, "secret", "ABC-123").secure().on_edit(|s: &mut State| &mut s.secret).on_submit(|s: &mut State, _| submit(s))))
@@ -28,12 +29,12 @@ pub fn view(s: &State, p: &Pal) -> El {
     }
     form = form
         .child(
-            ui::button(p, "connect-btn", if s.connecting { "Connecting…" } else { "Connect" }, Variant::Primary)
+            ui::button(p, "connect-btn", &if s.connecting { t("Connecting…") } else { t("Connect") }, Variant::Primary)
                 .w_full()
                 .h(44.0)
                 .on_press(submit),
         )
-        .child(ui::para("No server yet? It is one `docker compose up -d` away, see the README.", ty::SMALL, p.text3));
+        .child(ui::para(t("No server yet? It is one `docker compose up -d` away, see the README."), ty::SMALL, p.text3));
 
     col()
         .w_full()
@@ -59,7 +60,7 @@ fn submit(s: &mut State) {
     let server = s.server.text.trim().to_string();
     let secret = s.secret.text.trim().to_string();
     if server.is_empty() || secret.is_empty() {
-        s.connect_error = Some("Enter the server address and a pairing code.".into());
+        s.connect_error = Some(t("Enter the server address and a pairing code."));
         return;
     }
     s.connecting = true;

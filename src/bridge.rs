@@ -4,6 +4,7 @@
 //! its own Tokio runtime thread. The UI sends [`Cmd`]s; results land back in the UI state
 //! through `AppHandle::update`, which runs on the UI thread before the next frame.
 
+use crate::i18n::{t, tf};
 use crate::{autostart, Prefs, State, Tone};
 use rune::AppHandle;
 use savesync_core::config::{AppPaths, CustomSource};
@@ -42,6 +43,8 @@ pub struct PrefsPatch {
     pub watch: Option<bool>,
     pub paused: Option<bool>,
     pub autostart: Option<bool>,
+    /// A language code, or "" for the system's.
+    pub language: Option<String>,
 }
 
 pub type Cmds = mpsc::UnboundedSender<Cmd>;
@@ -56,7 +59,12 @@ fn prefs(engine: &Engine) -> Prefs {
         autostart: autostart::is_enabled(),
         custom: c.custom,
         library_dirs: c.library_dirs,
+        language: c.language,
     }
+}
+
+fn tn_errors(n: u32) -> String {
+    crate::i18n::tn(n as u64, "{n} save location failed, see This device", "{n} save locations failed, see This device")
 }
 
 fn msg(e: impl std::fmt::Display) -> String {
@@ -81,7 +89,7 @@ async fn run(ui: AppHandle<State>, mut rx: mpsc::UnboundedReceiver<Cmd>) {
         Ok(e) => e,
         Err(e) => {
             let m = msg(e);
-            ui.update(move |s, _| s.notify(format!("Could not load the configuration: {m}"), Tone::Danger));
+            ui.update(move |s, _| s.notify(tf("Could not load the configuration: {error}", &[("error", &m)]), Tone::Danger));
             return;
         }
     };
@@ -144,11 +152,11 @@ async fn handle(cmd: Cmd, engine: Arc<Engine>, runner: RunnerHandle, ui: AppHand
                     s.syncing_game = None;
                     let changed = report.uploaded + report.downloaded + report.conflicts;
                     if changed > 0 {
-                        s.notify(format!("Synced: {} up, {} down", report.uploaded, report.downloaded), Tone::Ok);
+                        s.notify(tf("Synced: {up} up, {down} down", &[("up", &report.uploaded.to_string()), ("down", &report.downloaded.to_string())]), Tone::Ok);
                     } else if report.errors > 0 {
-                        s.notify(format!("{} save location(s) failed, see This device", report.errors), Tone::Danger);
+                        s.notify(tn_errors(report.errors), Tone::Danger);
                     } else {
-                        s.notify("Everything is up to date".into(), Tone::Ok);
+                        s.notify(t("Everything is up to date"), Tone::Ok);
                     }
                 });
             }
@@ -162,7 +170,7 @@ async fn handle(cmd: Cmd, engine: Arc<Engine>, runner: RunnerHandle, ui: AppHand
                             s.connecting = false;
                             s.connect_error = None;
                             s.prefs = Some(p);
-                            s.notify(format!("Connected to {}. Looking for your saves…", resp.server_name), Tone::Ok);
+                            s.notify(tf("Connected to {server}. Looking for your saves…", &[("server", &resp.server_name)]), Tone::Ok);
                         });
                         load_games(&engine, &ui).await?;
                     }
@@ -170,7 +178,7 @@ async fn handle(cmd: Cmd, engine: Arc<Engine>, runner: RunnerHandle, ui: AppHand
                         let m = msg(e);
                         ui.update(move |s, _| {
                             s.connecting = false;
-                            s.connect_error = Some(m);
+                            s.connect_error = Some(crate::i18n::msg(&m));
                         });
                     }
                 }
@@ -212,7 +220,7 @@ async fn handle(cmd: Cmd, engine: Arc<Engine>, runner: RunnerHandle, ui: AppHand
             Cmd::Restore(game, snap) => {
                 let client = engine.client().ok_or("not connected")?;
                 client.restore(&game, &snap).await.map_err(msg)?;
-                ui.update(|s, _| s.notify("Checkpoint restored. Downloading it here…".into(), Tone::Ok));
+                ui.update(|s, _| s.notify(t("Checkpoint restored. Downloading it here…"), Tone::Ok));
                 runner.sync(SyncFilter::Game(game.clone())).await?;
                 refresh_game(&engine, &ui, &game).await?;
             }
@@ -225,7 +233,7 @@ async fn handle(cmd: Cmd, engine: Arc<Engine>, runner: RunnerHandle, ui: AppHand
             Cmd::DeleteSnapshot(game, snap) => {
                 let client = engine.client().ok_or("not connected")?;
                 client.raw("DELETE", &format!("/games/{game}/snapshots/{snap}"), None).await.map_err(msg)?;
-                ui.update(|s, _| s.notify("Checkpoint deleted".into(), Tone::Ok));
+                ui.update(|s, _| s.notify(t("Checkpoint deleted"), Tone::Ok));
                 refresh_game(&engine, &ui, &game).await?;
             }
             Cmd::Download(game, snap) => {
@@ -243,7 +251,7 @@ async fn handle(cmd: Cmd, engine: Arc<Engine>, runner: RunnerHandle, ui: AppHand
                 tokio::fs::write(&path, bytes).await.map_err(msg)?;
                 ui.update(move |s, _| {
                     s.last_download = Some(path.clone());
-                    s.notify(format!("Saved to {}", path.display()), Tone::Ok);
+                    s.notify(tf("Saved to {path}", &[("path", &path.display().to_string())]), Tone::Ok);
                 });
             }
             Cmd::SetMode(id, mode) => {
@@ -267,6 +275,9 @@ async fn handle(cmd: Cmd, engine: Arc<Engine>, runner: RunnerHandle, ui: AppHand
                         }
                         if let Some(x) = p.paused {
                             c.paused = x;
+                        }
+                        if let Some(l) = &p.language {
+                            c.language = (!l.is_empty()).then(|| l.clone());
                         }
                     })
                     .map_err(msg)?;
@@ -325,7 +336,7 @@ async fn handle(cmd: Cmd, engine: Arc<Engine>, runner: RunnerHandle, ui: AppHand
         ui.update(move |s, _| {
             s.syncing_game = None;
             if !offline || s.status.phase != savesync_core::sync::Phase::Offline {
-                s.notify(e, Tone::Danger);
+                s.notify(crate::i18n::msg(&e), Tone::Danger);
             }
         });
     }
