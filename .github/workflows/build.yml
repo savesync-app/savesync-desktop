@@ -1,0 +1,57 @@
+# Builds the desktop app for Windows, Linux and macOS.
+# Runs on every push to main (artifacts) and on version tags (GitHub release).
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  # Manual rebuild, e.g. after savesync-core changed on main.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: SaveSync-windows-x64
+            exe: savesync-desktop.exe
+          - os: ubuntu-22.04
+            artifact: SaveSync-linux-x64
+            exe: savesync-desktop
+          - os: macos-14
+            artifact: SaveSync-macos-arm64
+            exe: savesync-desktop
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libdbus-1-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev pkg-config
+      - run: cargo build --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: target/release/${{ matrix.exe }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts }
+      - run: |
+          mkdir out
+          for d in artifacts/*; do (cd "$d" && zip -qr "../../out/$(basename "$d").zip" .); done
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          generate_release_notes: true

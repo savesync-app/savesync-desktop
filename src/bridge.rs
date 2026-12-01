@@ -1,0 +1,340 @@
+//! The bridge between Rune's UI thread and the sync engine.
+//!
+//! The engine (the same `savesync-core` the CLI agent and the Steam Deck plugin use) runs on
+//! its own Tokio runtime thread. The UI sends [`Cmd`]s; results land back in the UI state
+//! through `AppHandle::update`, which runs on the UI thread before the next frame.
+
+use crate::{autostart, Prefs, State, Tone};
+use rune::AppHandle;
+use savesync_core::config::{AppPaths, CustomSource};
+use savesync_core::model::{Game, Snapshot, SyncMode, UpdateSnapshot};
+use savesync_core::runner::{self, RunnerHandle};
+use savesync_core::sync::{Engine, SyncFilter};
+use std::path::PathBuf;
+use std::sync::Arc;
+use tokio::sync::mpsc;
+
+pub enum Cmd {
+    Sync(Option<String>),
+    Pair { server: String, secret: String, name: String },
+    Unpair,
+    LoadGames,
+    LoadGame(String),
+    LoadFiles(String, String),
+    LoadActivity,
+    Cover(String, i64),
+    Restore(String, String),
+    Pin(String, String, bool),
+    DeleteSnapshot(String, String),
+    Download(String, String),
+    SetMode(String, Option<SyncMode>),
+    SetPrefs(PrefsPatch),
+    AddCustom { title: String, system: String, path: PathBuf },
+    RemoveCustom(String),
+    AddLibraryDir(String, PathBuf),
+    RemoveLibraryDir(String, PathBuf),
+}
+
+#[derive(Default)]
+pub struct PrefsPatch {
+    pub device_name: Option<String>,
+    pub interval_minutes: Option<u32>,
+    pub watch: Option<bool>,
+    pub paused: Option<bool>,
+    pub autostart: Option<bool>,
+}
+
+pub type Cmds = mpsc::UnboundedSender<Cmd>;
+
+fn prefs(engine: &Engine) -> Prefs {
+    let c = engine.config();
+    Prefs {
+        device_name: c.device_name,
+        interval_minutes: c.interval_minutes,
+        watch: c.watch,
+        paused: c.paused,
+        autostart: autostart::is_enabled(),
+        custom: c.custom,
+        library_dirs: c.library_dirs,
+    }
+}
+
+fn msg(e: impl std::fmt::Display) -> String {
+    format!("{e:#}")
+}
+
+/// Starts the engine thread and returns the command sender.
+pub fn start(ui: AppHandle<State>) -> Cmds {
+    let (tx, rx) = mpsc::unbounded_channel();
+    std::thread::Builder::new()
+        .name("savesync-engine".into())
+        .spawn(move || {
+            let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("tokio runtime");
+            rt.block_on(run(ui, rx));
+        })
+        .expect("engine thread");
+    tx
+}
+
+async fn run(ui: AppHandle<State>, mut rx: mpsc::UnboundedReceiver<Cmd>) {
+    let engine = match Engine::load(AppPaths::detect()) {
+        Ok(e) => e,
+        Err(e) => {
+            let m = msg(e);
+            ui.update(move |s, _| s.notify(format!("Could not load the configuration: {m}"), Tone::Danger));
+            return;
+        }
+    };
+    let runner = runner::spawn(engine.clone());
+
+    let (status, p) = (engine.status(), prefs(&engine));
+    ui.update(move |s, tx| {
+        tx.instant();
+        s.status = status;
+        if !p.device_name.is_empty() {
+            s.device_name = rune::TextEdit::new(p.device_name.clone());
+        }
+        s.prefs = Some(p);
+        s.booted = true;
+    });
+
+    // Engine status → UI (and refresh the library after something changed).
+    let mut events = engine.subscribe();
+    let ui2 = ui.clone();
+    tokio::spawn(async move {
+        while let Ok(st) = events.recv().await {
+            let changed = st.phase == savesync_core::sync::Phase::Idle
+                && st.report.as_ref().is_some_and(|r| r.uploaded + r.downloaded + r.conflicts > 0);
+            ui2.update(move |s, _| {
+                let was_paired = s.status.paired;
+                s.status = st;
+                if changed || (s.status.paired && !was_paired) {
+                    s.send(Cmd::LoadGames);
+                    if let crate::Page::Game(id) = &s.page {
+                        s.send(Cmd::LoadGame(id.clone()));
+                    }
+                }
+            });
+        }
+    });
+    if engine.config().is_paired() {
+        let _ = load_games(&engine, &ui).await;
+    }
+
+    while let Some(cmd) = rx.recv().await {
+        let (engine, runner, ui) = (engine.clone(), runner.clone(), ui.clone());
+        tokio::spawn(async move { handle(cmd, engine, runner, ui).await });
+    }
+}
+
+async fn load_games(engine: &Engine, ui: &AppHandle<State>) -> Result<(), String> {
+    let client = engine.client().ok_or("not connected")?;
+    let games = client.games().await.map_err(msg)?;
+    ui.update(move |s, _| s.set_games(games));
+    Ok(())
+}
+
+async fn handle(cmd: Cmd, engine: Arc<Engine>, runner: RunnerHandle, ui: AppHandle<State>) {
+    let result: Result<(), String> = async {
+        match cmd {
+            Cmd::Sync(game) => {
+                let filter = game.clone().map(SyncFilter::Game).unwrap_or(SyncFilter::All);
+                let report = runner.sync(filter).await?;
+                ui.update(move |s, _| {
+                    s.syncing_game = None;
+                    let changed = report.uploaded + report.downloaded + report.conflicts;
+                    if changed > 0 {
+                        s.notify(format!("Synced: {} up, {} down", report.uploaded, report.downloaded), Tone::Ok);
+                    } else if report.errors > 0 {
+                        s.notify(format!("{} save location(s) failed, see This device", report.errors), Tone::Danger);
+                    } else {
+                        s.notify("Everything is up to date".into(), Tone::Ok);
+                    }
+                });
+            }
+            Cmd::Pair { server, secret, name } => {
+                let name = Some(name).filter(|n| !n.trim().is_empty());
+                match engine.pair(&server, &secret, name).await {
+                    Ok(resp) => {
+                        runner.kick(SyncFilter::All);
+                        let p = prefs(&engine);
+                        ui.update(move |s, _| {
+                            s.connecting = false;
+                            s.connect_error = None;
+                            s.prefs = Some(p);
+                            s.notify(format!("Connected to {}. Looking for your saves…", resp.server_name), Tone::Ok);
+                        });
+                        load_games(&engine, &ui).await?;
+                    }
+                    Err(e) => {
+                        let m = msg(e);
+                        ui.update(move |s, _| {
+                            s.connecting = false;
+                            s.connect_error = Some(m);
+                        });
+                    }
+                }
+            }
+            Cmd::Unpair => {
+                engine.unpair().map_err(msg)?;
+                ui.update(|s, _| {
+                    s.games.clear();
+                    s.page = crate::Page::Library;
+                });
+            }
+            Cmd::LoadGames => load_games(&engine, &ui).await?,
+            Cmd::LoadGame(id) => {
+                let client = engine.client().ok_or("not connected")?;
+                let game: Game = client.get(&format!("/games/{id}")).await.map_err(msg)?;
+                let snaps: Vec<Snapshot> = client.get(&format!("/games/{id}/snapshots")).await.map_err(msg)?;
+                ui.update(move |s, _| s.set_detail(game, snaps));
+            }
+            Cmd::LoadFiles(game, snap) => {
+                let client = engine.client().ok_or("not connected")?;
+                let d = client.snapshot(&game, &snap).await.map_err(msg)?;
+                ui.update(move |s, _| {
+                    if let Some(detail) = &mut s.detail {
+                        detail.files = Some((snap, d.files));
+                    }
+                });
+            }
+            Cmd::LoadActivity => {
+                let client = engine.client().ok_or("not connected")?;
+                let items = client.get("/activity?limit=150").await.map_err(msg)?;
+                ui.update(move |s, _| s.activity = items);
+            }
+            Cmd::Cover(id, version) => {
+                let client = engine.client().ok_or("not connected")?;
+                if let Ok(bytes) = client.raw_bytes(&format!("/games/{id}/cover?v={version}")).await {
+                    ui.update(move |s, _| s.set_cover(id, bytes));
+                }
+            }
+            Cmd::Restore(game, snap) => {
+                let client = engine.client().ok_or("not connected")?;
+                client.restore(&game, &snap).await.map_err(msg)?;
+                ui.update(|s, _| s.notify("Checkpoint restored. Downloading it here…".into(), Tone::Ok));
+                runner.sync(SyncFilter::Game(game.clone())).await?;
+                refresh_game(&engine, &ui, &game).await?;
+            }
+            Cmd::Pin(game, snap, pinned) => {
+                let client = engine.client().ok_or("not connected")?;
+                let body = serde_json::to_value(UpdateSnapshot { pinned: Some(pinned), label: None }).map_err(msg)?;
+                client.raw("PATCH", &format!("/games/{game}/snapshots/{snap}"), Some(body)).await.map_err(msg)?;
+                refresh_game(&engine, &ui, &game).await?;
+            }
+            Cmd::DeleteSnapshot(game, snap) => {
+                let client = engine.client().ok_or("not connected")?;
+                client.raw("DELETE", &format!("/games/{game}/snapshots/{snap}"), None).await.map_err(msg)?;
+                ui.update(|s, _| s.notify("Checkpoint deleted".into(), Tone::Ok));
+                refresh_game(&engine, &ui, &game).await?;
+            }
+            Cmd::Download(game, snap) => {
+                let client = engine.client().ok_or("not connected")?;
+                let g: Game = client.get(&format!("/games/{game}")).await.map_err(msg)?;
+                let bytes = client.raw_bytes(&format!("/games/{game}/snapshots/{snap}/download")).await.map_err(msg)?;
+                let dir = dirs::download_dir().or_else(dirs::home_dir).ok_or("no Downloads folder")?;
+                let base = savesync_core::names::sanitize_dir_name(&g.title);
+                let mut path = dir.join(format!("{base}.zip"));
+                let mut i = 2;
+                while path.exists() {
+                    path = dir.join(format!("{base} ({i}).zip"));
+                    i += 1;
+                }
+                tokio::fs::write(&path, bytes).await.map_err(msg)?;
+                ui.update(move |s, _| {
+                    s.last_download = Some(path.clone());
+                    s.notify(format!("Saved to {}", path.display()), Tone::Ok);
+                });
+            }
+            Cmd::SetMode(id, mode) => {
+                engine.set_source_mode(&id, mode).map_err(msg)?;
+                runner.kick(SyncFilter::Source(id));
+            }
+            Cmd::SetPrefs(p) => {
+                if let Some(a) = p.autostart {
+                    autostart::set(a).map_err(msg)?;
+                }
+                engine
+                    .update_config(|c| {
+                        if let Some(n) = p.device_name.filter(|n| !n.trim().is_empty()) {
+                            c.device_name = n.trim().to_string();
+                        }
+                        if let Some(i) = p.interval_minutes {
+                            c.interval_minutes = i.clamp(1, 24 * 60);
+                        }
+                        if let Some(w) = p.watch {
+                            c.watch = w;
+                        }
+                        if let Some(x) = p.paused {
+                            c.paused = x;
+                        }
+                    })
+                    .map_err(msg)?;
+                runner.config_changed();
+                let p = prefs(&engine);
+                ui.update(move |s, _| s.prefs = Some(p));
+            }
+            Cmd::AddCustom { title, system, path } => {
+                let custom = CustomSource {
+                    id: savesync_core::adapters::source_id(&["custom", &title, &path.to_string_lossy()]),
+                    title,
+                    path,
+                    system,
+                    pattern: None,
+                };
+                engine.update_config(|c| c.custom.push(custom)).map_err(msg)?;
+                runner.kick(SyncFilter::All);
+                let p = prefs(&engine);
+                ui.update(move |s, _| s.prefs = Some(p));
+            }
+            Cmd::RemoveCustom(id) => {
+                engine.update_config(|c| c.custom.retain(|x| x.id != id)).map_err(msg)?;
+                let p = prefs(&engine);
+                ui.update(move |s, _| s.prefs = Some(p));
+            }
+            Cmd::AddLibraryDir(launcher, path) => {
+                engine
+                    .update_config(|c| {
+                        let dirs = c.library_dirs.entry(launcher).or_default();
+                        if !dirs.contains(&path) {
+                            dirs.push(path);
+                        }
+                    })
+                    .map_err(msg)?;
+                runner.kick(SyncFilter::All);
+                let p = prefs(&engine);
+                ui.update(move |s, _| s.prefs = Some(p));
+            }
+            Cmd::RemoveLibraryDir(launcher, path) => {
+                engine
+                    .update_config(|c| {
+                        if let Some(d) = c.library_dirs.get_mut(&launcher) {
+                            d.retain(|p| p != &path);
+                        }
+                    })
+                    .map_err(msg)?;
+                let p = prefs(&engine);
+                ui.update(move |s, _| s.prefs = Some(p));
+            }
+        }
+        Ok(())
+    }
+    .await;
+    if let Err(e) = result {
+        let offline = e.contains("not reachable");
+        ui.update(move |s, _| {
+            s.syncing_game = None;
+            if !offline || s.status.phase != savesync_core::sync::Phase::Offline {
+                s.notify(e, Tone::Danger);
+            }
+        });
+    }
+}
+
+async fn refresh_game(engine: &Engine, ui: &AppHandle<State>, id: &str) -> Result<(), String> {
+    let client = engine.client().ok_or("not connected")?;
+    let game: Game = client.get(&format!("/games/{id}")).await.map_err(msg)?;
+    let snaps: Vec<Snapshot> = client.get(&format!("/games/{id}/snapshots")).await.map_err(msg)?;
+    ui.update(move |s, _| s.set_detail(game, snaps));
+    Ok(())
+}

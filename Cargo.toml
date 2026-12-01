@@ -1,0 +1,44 @@
+[package]
+name = "savesync-desktop"
+version = "0.1.0"
+description = "SaveSync desktop app, written in Rust with the Rune UI framework"
+edition = "2021"
+license = "MIT"
+
+[[bin]]
+name = "savesync-desktop"
+path = "src/main.rs"
+
+# Rune needs the [patch.crates-io] block below at the workspace root.
+[workspace]
+
+[dependencies]
+# Shared models, launcher adapters and sync engine (same code as the CLI agent and the Deck plugin).
+savesync-core = { git = "https://github.com/savesync-app/savesync", branch = "main" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "c9fb705446913bf203fb29cb96e8ccc4a1d6ad1f", features = ["native-file-dialog"] }
+tokio = { version = "1", features = ["full"] }
+serde_json = "1"
+chrono = "0.4"
+dirs = "5"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.52"
+
+# Rune is pre-release and pins patched copies of a few crates; they must match its rev.
+# Bump all of these together (see Rune's README, "Depending on Rune").
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "c9fb705446913bf203fb29cb96e8ccc4a1d6ad1f" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "c9fb705446913bf203fb29cb96e8ccc4a1d6ad1f" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "c9fb705446913bf203fb29cb96e8ccc4a1d6ad1f" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "c9fb705446913bf203fb29cb96e8ccc4a1d6ad1f" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "c9fb705446913bf203fb29cb96e8ccc4a1d6ad1f" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "c9fb705446913bf203fb29cb96e8ccc4a1d6ad1f" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "c9fb705446913bf203fb29cb96e8ccc4a1d6ad1f" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "c9fb705446913bf203fb29cb96e8ccc4a1d6ad1f" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "c9fb705446913bf203fb29cb96e8ccc4a1d6ad1f" }
+
+[profile.release]
+lto = "thin"
+strip = true
