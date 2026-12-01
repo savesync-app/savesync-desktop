@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=SaveSync
+GenericName=Cloud saves
+Comment=Cloud saves for every game, with a history on your own server
+Exec=savesync-desktop
+Icon=app.savesync.SaveSync
+Terminal=false
+Categories=Game;Utility;
+Keywords=saves;sync;backup;steam;emulator;decky;
+StartupWMClass=app.savesync.SaveSync

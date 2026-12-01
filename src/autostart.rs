@@ -25,7 +25,7 @@ pub fn set(on: bool) -> std::io::Result<()> {
     }
     std::fs::create_dir_all(path.parent().unwrap())?;
     let text = format!(
-        "[Desktop Entry]\nType=Application\nName=SaveSync\nComment=Cloud saves for every launcher and emulator\nExec=\"{}\" --minimized\nIcon=savesync\nX-GNOME-Autostart-enabled=true\n",
+        "[Desktop Entry]\nType=Application\nName=SaveSync\nComment=Cloud saves for every launcher and emulator\nExec=\"{}\" --minimized\nIcon=app.savesync.SaveSync\nX-GNOME-Autostart-enabled=true\n",
         exe()?.display()
     );
     std::fs::write(path, text)

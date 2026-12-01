@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Install SaveSync
+Comment=Installs or updates the SaveSync app for this user. Needs no password.
+Exec=sh -c 'mkdir -p ~/.cache && curl -fsSL -o ~/.cache/savesync-install.sh https://github.com/savesync-app/savesync-desktop/releases/latest/download/install.sh && bash ~/.cache/savesync-install.sh'
+Icon=system-software-install
+Terminal=true

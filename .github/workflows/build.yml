@@ -14,6 +14,7 @@ permissions:
   contents: write
 
 jobs:
+      - run: shellcheck -S warning linux/install.sh scripts/package-linux.sh src/decky_install.sh
   desktop:
     strategy:
       fail-fast: false
@@ -36,10 +37,15 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libdbus-1-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev pkg-config
       - run: cargo build --release --locked
+      - if: runner.os == 'Linux'
+        run: cargo test --release --locked
+      # Linux: one tarball with the program, its desktop entry, icon and license.
+      - if: runner.os == 'Linux'
+        run: scripts/package-linux.sh target/release/savesync-desktop SaveSync-linux-x64.tar.gz
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: target/release/${{ matrix.exe }}
+          path: ${{ runner.os == 'Linux' && 'SaveSync-linux-x64.tar.gz' || format('target/release/{0}', matrix.exe) }}
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -48,9 +54,17 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { path: artifacts }
+      # Windows and macOS as zip; Linux as its tarball, with the installer for SteamOS.
       - run: |
           mkdir out
-          for d in artifacts/*; do (cd "$d" && zip -qr "../../out/$(basename "$d").zip" .); done
+          for d in artifacts/*; do
+            if [ -f "$d/SaveSync-linux-x64.tar.gz" ]; then
+              cp "$d/SaveSync-linux-x64.tar.gz" out/
+            else
+              (cd "$d" && zip -qr "../../out/$(basename "$d").zip" .)
+            fi
+          done
+          cp linux/install.sh linux/SaveSync-installer.desktop out/
       - uses: softprops/action-gh-release@v2
         with:
           files: out/*

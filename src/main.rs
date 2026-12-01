@@ -266,6 +266,8 @@ fn main() {
         .init();
     let args: Vec<String> = std::env::args().collect();
     let headless = args.iter().any(|a| HEADLESS_FLAGS.contains(&a.as_str()));
+    // The Wayland app id: the desktop entry is app.savesync.SaveSync.desktop.
+    rune::set_app_id("app.savesync.SaveSync");
     let minimized = args.iter().any(|a| a == "--minimized");
     // The language picked in Settings, else the system's. Previews (`--snap`) are English, as the
     // README's pictures are; SAVESYNC_LANG=de shows them in another language.
