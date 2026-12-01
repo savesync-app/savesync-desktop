@@ -1,64 +1,137 @@
 <p align="center">
-  <img src="assets/logo.svg" width="88" alt="">
+  <img width="160" src="res/logo.svg" alt="SaveSync">
 </p>
 
-<h1 align="center">SaveSync Desktop</h1>
+<h1 align="center">SaveSync for PC</h1>
+
+<h3 align="center">Your saves, on every PC.</h3>
 
 <p align="center">
-  Die Desktop-App für <a href="https://github.com/savesync-app/savesync">SaveSync</a>, nativ in Rust mit
-  <a href="https://github.com/anomalyco/rune">Rune</a> geschrieben.<br>
-  Windows · Linux · macOS
+  The app for <a href="https://github.com/savesync-app/savesync">SaveSync</a> on Windows, Linux and macOS.<br>
+  It finds your saves, syncs them in the background and lives in the tray.
 </p>
 
----
+<h5 align="center">
+  <a href="#install">Install</a> |
+  <a href="#how-to-use">How to use</a> |
+  <a href="https://github.com/savesync-app/savesync-desktop/issues">Report a bug</a>
+</h5>
 
-Die App findet die Spielstände auf deinem PC (Steam, Proton, Eden, Lichii und die anderen yuzu-Forks, Ryujinx,
-RetroArch, Recomps, Hydra, AnkerGames …) und hält sie mit deinem SaveSync-Server synchron. Sie läuft im Tray weiter,
-wenn du das Fenster schließt, und synct ein paar Sekunden nachdem ein Spiel gespeichert hat.
+<p align="center">
+  <a href="https://ko-fi.com/felitendo"><img src="https://storage.ko-fi.com/cdn/kofi5.png?v=6" alt="Buy me a coffee on Ko-fi" height="48"></a>
+</p>
 
-## Installation
+<p align="center">
+  <img src="res/screenshots/library.png" alt="The library: covers of the games on the server, with a dot for the state of each game on this PC" width="720">
+</p>
 
-1. Den [SaveSync-Server](https://github.com/savesync-app/savesync#1-server-starten) per Docker Compose starten.
-2. Die App für dein System aus den [Releases](https://github.com/savesync-app/savesync-desktop/releases) laden.
-3. Starten → Serveradresse eingeben (z. B. `nas.local`, der Port wird automatisch ergänzt) → Pairing-Code aus der
-   Web-Konsole (**Devices → Add device**) eingeben. Das Admin-Passwort funktioniert auch.
+## Install
 
-Unter **Settings** kannst du „Start with my computer“ einschalten. Die App startet dann versteckt im Tray.
+You need a [SaveSync server](https://github.com/savesync-app/savesync#install).
 
-Die Konfiguration liegt in `~/.config/savesync/config.toml` (Windows: `%APPDATA%\savesync\config.toml`) und wird mit
-dem CLI-Agent und dem [Steam-Deck-Plugin](https://github.com/savesync-app/savesync-decky) geteilt.
-
-## Ansichten
-
-| Ansicht | Inhalt |
-|---|---|
-| **Library** | alle Spiele mit Covern, wie in der Web-Konsole |
-| **Game** | Geräte mit diesem Spiel, Checkpoint-Verlauf, Wiederherstellen, Anpinnen, Download als ZIP |
-| **This device** | gefundene Quellen, Sync-Modus pro Quelle, eigene Ordner, Bibliotheksordner für Hydra und AnkerGames |
-| **Activity** | Uploads, Downloads, Konflikte und Wiederherstellungen auf allen Geräten |
-| **Settings** | Server, Gerätename, Sync-Intervall, Autostart, Sync pausieren |
-
-Farben und Schrift entsprechen der Web-Konsole (`web/src/app.css` im Server-Repo), damit beide gleich aussehen.
-
-## Entwickeln
+**Steam Deck and other Linux PCs:** in desktop mode, download
+[Install SaveSync](https://github.com/savesync-app/savesync-desktop/releases/latest/download/SaveSync-installer.desktop)
+and open it. If it asks whether to run it, say yes. Or paste this into Konsole:
 
 ```bash
-cargo run                                          # App starten
-cargo run -- --minimized                           # versteckt im Tray starten (wie beim Autostart)
-cargo run -- --snap shot.png --scene library       # Vorschau als PNG, ohne Fenster und ohne Server
+curl -fsSL https://github.com/savesync-app/savesync-desktop/releases/latest/download/install.sh | bash
 ```
 
-Die Sync-Engine kommt als Git-Abhängigkeit aus [`savesync-core`](https://github.com/savesync-app/savesync/tree/main/crates/savesync-core).
-Wenn du gleichzeitig am Core arbeitest und das Server-Repo als `../savesync` daneben liegt, nimmst du so deinen lokalen Stand:
+It needs no password and puts SaveSync in your home folder. Run it again to update.
+
+**CachyOS and Arch:** `paru -S savesync-desktop-bin`, or `savesync-desktop` to build it yourself.
+
+**Windows and macOS:** get the app from the [releases](https://github.com/savesync-app/savesync-desktop/releases).
+
+## How to use
+
+Type the address of your server and a pairing code. You find the code in the web console under
+**Devices → Add device**. The address can be `nas.local` or a domain behind a reverse proxy: the
+app tries https and SaveSync's port, follows redirects, and says what the proxy did wrong.
+
+<p align="center">
+  <img src="res/screenshots/connect.png" alt="Connect to your server: the server address, the pairing code and the name of this device" width="460">
+</p>
+
+Then it finds your saves and keeps them in sync, also right after your PC wakes up from sleep.
+Close the window and it keeps going in the tray.
+Turn on **Start with my computer** under **Settings**.
+
+It scrolls like Chrome. On Windows and Linux, a middle click scrolls the page toward the mouse.
+
+### Game Mode on the Steam Deck
+
+In desktop mode, open **Settings → Game Mode → Install**. Then SaveSync is in the Quick Access
+menu in Game Mode too, and syncs when a game starts and when it closes. You need
+[Decky Loader](https://decky.xyz) for this.
+
+It asks for your password once. A Steam Deck has none at first: set one in Konsole with `passwd`.
+
+Updates: the app and the plugin both look for new versions. Click **Update** in either one.
+
+<details>
+<summary>A game</summary>
+
+Go back to an older save, pin one to keep it forever, or download it as a ZIP.
+
+<p align="center">
+  <img src="res/screenshots/game.png" alt="Tears of the Kingdom: its checkpoints from the PC and the Steam Deck, a pinned one and a conflict copy, and where it is saved" width="720">
+</p>
+
+</details>
+
+<details>
+<summary>This device</summary>
+
+Every save on this PC, by launcher or by state. Set one to **Sync**, **Backup** (only upload) or
+**Off**, or add a folder SaveSync does not know.
+
+<p align="center">
+  <img src="res/screenshots/device.png" alt="This device: the saves on this PC by launcher, each with Sync, Backup and Off" width="720">
+</p>
+
+</details>
+
+<details>
+<summary>Settings</summary>
+
+The app speaks English, German, Spanish, French, Italian and Portuguese (Brazil), in the language of
+your computer. Change it under **Language**.
+
+<p align="center">
+  <img src="res/screenshots/settings.png" alt="Settings: device name, sync after a game saves, full check every 15 minutes, start with the computer, pause, and the language" width="620">
+</p>
+
+</details>
+
+## Is it safe?
+
+- The installer and the Game Mode plugin only come from the releases of this project on GitHub.
+  Before anything is installed, its SHA-256 is checked against the one GitHub shows for the
+  release.
+- The password is asked by your system (polkit), never by SaveSync. It is only used to put the
+  plugin in Decky's plugin folder. The plugin then runs as you, not as root: one that asks for root
+  is refused.
+- If an install fails halfway, the old plugin stays.
+
+## More
+
+<details>
+<summary>Build from source</summary>
 
 ```bash
-cargo run --config 'patch."https://github.com/savesync-app/savesync".savesync-core.path="../savesync/crates/savesync-core"'
+cargo build --release
 ```
 
-Auf Linux brauchst du zum Bauen: `libxkbcommon-dev libwayland-dev libdbus-1-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev pkg-config`.
+Needs Rust 1.99 or newer. On Linux also libxkbcommon, Wayland and D-Bus headers.
 
-Rune ist noch Pre-Release und in `Cargo.toml` auf eine feste Revision gepinnt, inklusive der gepatchten Crates im
-Block `[patch.crates-io]`. Beim Aktualisieren hebst du alle Rune-Zeilen gemeinsam an
-(siehe [Rune README](https://github.com/anomalyco/rune#add-it)).
+The sync engine comes from [savesync](https://github.com/savesync-app/savesync) (`savesync-core`).
+After a change there, run `cargo update -p savesync-core`.
 
-MIT-Lizenz.
+</details>
+
+## Credits
+
+- [Rune](https://github.com/anomalyco/rune): the window, drawn on the GPU.
+
+MIT.
