@@ -234,9 +234,8 @@ fn run_confirm(s: &mut State) {
     }
 }
 
-/// A game's cover. Portrait art fills the card; square eShop icons and landscape box art
-/// (SNES, N64, …) sit on a blurred copy of themselves; games without any art get a designed
-/// poster with their title. Same rules as the web console.
+/// A game's cover: always 2:3 and filling the card, like in the web console. The server keeps
+/// every cover in 2:3; games without any art get a designed poster with their title.
 pub fn cover(s: &State, p: &Pal, game: &Game, radius: f32) -> El {
     let (a, b) = ui::placeholder_colors(&game.title);
     let base = el()
@@ -245,21 +244,10 @@ pub fn cover(s: &State, p: &Pal, game: &Game, radius: f32) -> El {
         .radius(radius)
         .linear_gradient(2.8, [(0.0, a), (1.0, b)])
         .border(1.0, p.border);
-    let full = || el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0));
-    let Some(img) = s.covers.get(&game.id).filter(|i| i.is_ready()) else { return poster(base, game) };
-    let ratio = img.size().map(|[w, h]| w as f32 / h.max(1) as f32).unwrap_or(0.66);
-    if ratio <= 0.8 {
-        return base.pixels_fit(img.pixels(), SurfaceFit::Fill);
+    match s.covers.get(&game.id).filter(|i| i.is_ready()) {
+        Some(img) => base.pixels_fit(img.pixels(), SurfaceFit::Fill),
+        None => poster(base, game),
     }
-    let backdrop = full().radius(radius).opacity(0.5).blur(18.0).pixels_fit(img.pixels(), SurfaceFit::Fill);
-    let art = if ratio < 1.15 {
-        col().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().padding(18.0)
-            .child(el().w_full().aspect_ratio(1.0).radius(12.0).shadow(10.0, 24.0, rune::Color::BLACK.alpha(0.45)).pixels_fit(img.pixels(), SurfaceFit::Fit))
-    } else {
-        col().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().px(10.0)
-            .child(el().w_full().aspect_ratio(ratio).radius(4.0).shadow(14.0, 30.0, rune::Color::BLACK.alpha(0.55)).pixels_fit(img.pixels(), SurfaceFit::Fill))
-    };
-    base.child(backdrop).child(art)
 }
 
 /// No art anywhere: a poster with the system and the full title.
