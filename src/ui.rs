@@ -124,6 +124,14 @@ pub fn system_color(system: &str) -> Color {
         "nds" => "#94a3b8",
         "3ds" => "#f472b6",
         "gc" => "#8b5cf6",
+        "wii" => "#67e8f9",
+        "ps3" => "#6366f1",
+        "ps4" => "#2563eb",
+        "psp" => "#a1a1aa",
+        "vita" => "#22d3ee",
+        "md" => "#38bdf8",
+        "dc" => "#fb923c",
+        "saturn" => "#cbd5e1",
         _ => "#fbbf24",
     })
 }
@@ -147,6 +155,8 @@ pub fn system_short(system: &str) -> &'static str {
         "ps2" => "PS2",
         "ps3" => "PS3",
         "psp" => "PSP",
+        "vita" => "Vita",
+        "ps4" => "PS4",
         "md" => "Mega Drive",
         "dc" => "Dreamcast",
         _ => "Retro",
