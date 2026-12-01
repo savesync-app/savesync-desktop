@@ -268,6 +268,11 @@ fn main() {
     let headless = args.iter().any(|a| HEADLESS_FLAGS.contains(&a.as_str()));
     // The Wayland app id: the desktop entry is app.savesync.SaveSync.desktop.
     rune::set_app_id("app.savesync.SaveSync");
+    // One SaveSync at a time: starting it again (the menu while it runs in the tray) opens the
+    // window of the one that runs, instead of a second app with a second tray icon.
+    if !headless && !rune::single_instance("app.savesync.SaveSync") {
+        return;
+    }
     let minimized = args.iter().any(|a| a == "--minimized");
     // The language picked in Settings, else the system's. Previews (`--snap`) are English, as the
     // README's pictures are; SAVESYNC_LANG=de shows them in another language.
