@@ -189,6 +189,8 @@ fn the_root_script_drops_setuid_bits_from_the_zip() {
     let (zip, sha) = make_zip(&dir, "0.3.0", "").unwrap();
     let Some((ok, out)) = run_script("true", &zip, &sha) else { return eprintln!("skipped: no user namespaces") };
     assert!(ok, "{out}");
-    assert!(out.contains("mode 755 SaveSync/main.py"), "{out}");
+    // No setuid bit and nobody else may write. bsdtar keeps the x bits, Python's zipfile does not.
+    let mode = out.lines().find_map(|l| l.strip_prefix("mode ")?.strip_suffix(" SaveSync/main.py")).unwrap_or_default();
+    assert!(matches!(mode, "755" | "644"), "{out}");
     let _ = std::fs::remove_dir_all(&dir);
 }
