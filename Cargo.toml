@@ -20,6 +20,10 @@ tokio = { version = "1", features = ["full"] }
 serde_json = "1"
 chrono = "0.4"
 dirs = "5"
+# The update check of the Decky plugin. Same reqwest as savesync-core.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+sha2 = "0.10"
+anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 sys-locale = "0.3"

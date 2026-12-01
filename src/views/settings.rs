@@ -1,4 +1,5 @@
-//! Settings for this device: name, how often to sync, autostart, pause, disconnect.
+//! Settings for this device: name, how often to sync, autostart, pause, the Decky plugin for Game
+//! Mode, disconnect.
 
 use super::{page, page_head};
 use crate::bridge::{Cmd, PrefsPatch};
@@ -82,7 +83,63 @@ pub fn view(s: &State, p: &Pal) -> El {
         .child(ui::para(t("Checkpoint rules, devices and passwords are managed in the web console."), ty::SMALL, p.text3));
 
     out = out.child(device).child(language(s, p));
+    if let Some(card) = game_mode(s, p) {
+        out = out.child(card);
+    }
     out.child(server)
+}
+
+/// The Decky plugin: SaveSync in Game Mode on a Steam Deck or another handheld.
+fn game_mode(s: &State, p: &Pal) -> Option<El> {
+    let intro = t("The SaveSync plugin for Decky Loader puts SaveSync in the Quick Access menu. It syncs when a game starts and when it closes, so the newest save is there before you play.");
+    let mut card = ui::card(p).padding(22.0).gap(14.0).child(ui::section_title(p, &t("Game Mode"))).child(ui::para(intro, ty::SMALL, p.text3));
+
+    let Some(d) = &s.decky else {
+        // A Steam Deck without Decky Loader: say what to do first.
+        if !savesync_core::config::is_steam_deck() {
+            return None;
+        }
+        return Some(card.child(
+            row().w_full().gap(10.0).center_y().flex_wrap()
+                .child(col().grow(1.0).min_w(0.0)
+                    .child(text(t("Decky Loader is not installed")).font(ty::BODY_M).color(p.text))
+                    .child(ui::para(t("Install it first, then come back here."), ty::SMALL, p.text3)))
+                .child(ui::button(p, "decky-loader", &t("Get Decky Loader"), Variant::Secondary).on_press_tx(|_: &mut State, tx: &mut Tx| {
+                    let _ = tx.open_url("https://decky.xyz");
+                })),
+        ));
+    };
+
+    let (title, detail) = match (&d.installed, d.update()) {
+        (None, _) => (t("Not installed"), t("It takes a few seconds.")),
+        (Some(v), Some(u)) => (tf("Version {v} is ready", &[("v", &u.version)]), tf("Version {v} is installed.", &[("v", v)])),
+        (Some(v), None) if d.latest.is_some() => (tf("Version {v} is installed", &[("v", v)]), t("It is up to date.")),
+        (Some(v), None) => (tf("Version {v} is installed", &[("v", v)]), String::new()),
+    };
+    let action = if d.installing {
+        ui::button(p, "decky-action", &t("Installing…"), Variant::Secondary)
+    } else if d.installed.is_none() {
+        ui::button(p, "decky-action", &t("Install"), Variant::Primary).on_press(|s: &mut State| s.send(Cmd::DeckyInstall))
+    } else if let Some(u) = d.update() {
+        ui::button(p, "decky-action", &tf("Update to {v}", &[("v", &u.version)]), Variant::Primary).on_press(|s: &mut State| s.send(Cmd::DeckyInstall))
+    } else if d.checking {
+        ui::button(p, "decky-action", &t("Checking…"), Variant::Secondary)
+    } else {
+        ui::button(p, "decky-action", &t("Check for updates"), Variant::Secondary).on_press(|s: &mut State| s.send(Cmd::DeckyCheck(true)))
+    };
+    let mut texts = col().grow(1.0).min_w(0.0).gap(2.0).child(text(title).font(ty::BODY_M).color(p.text));
+    if !detail.is_empty() {
+        texts = texts.child(ui::para(detail, ty::SMALL, p.text3));
+    }
+    card = card.child(row().w_full().gap(10.0).center_y().flex_wrap().child(texts).child(action));
+    if let Some(e) = &d.error {
+        card = card.child(ui::para(crate::i18n::msg(e), ty::SMALL, p.danger));
+    }
+    Some(card.child(ui::para(
+        t("Installing asks for your password once, as Decky keeps its plugins in a protected folder. The plugin only comes from the SaveSync releases on GitHub and is checked before it is installed. It also looks for updates by itself, in Game Mode."),
+        ty::SMALL,
+        p.text3,
+    )))
 }
 
 /// Language: the system's, or one picked here. It changes at once.

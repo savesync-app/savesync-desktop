@@ -10,6 +10,7 @@
 
 mod autostart;
 mod bridge;
+mod decky;
 mod demo;
 mod fmt;
 mod i18n;
@@ -114,6 +115,10 @@ pub struct State {
     pub syncing_game: Option<String>,
     pub last_download: Option<PathBuf>,
     pub now: i64,
+    /// The Decky plugin, when Decky Loader is on this machine.
+    pub decky: Option<decky::Decky>,
+    /// The plugin version the toast already told about.
+    pub decky_told: Option<String>,
     cmds: Option<Cmds>,
 }
 
@@ -148,6 +153,8 @@ impl State {
             syncing_game: None,
             last_download: None,
             now: savesync_core::now_ms(),
+            decky: None,
+            decky_told: None,
             cmds,
         }
     }
@@ -178,6 +185,7 @@ impl State {
             }
             Page::Activity => self.send(Cmd::LoadActivity),
             Page::Library => self.send(Cmd::LoadGames),
+            Page::Settings => self.send(Cmd::DeckyCheck(false)),
             _ => {}
         }
         self.page = page;

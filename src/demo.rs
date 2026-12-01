@@ -18,7 +18,26 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.detail = Some(Detail { snapshots: snapshots(&g.id), game: g, expanded: None, files: None });
     }),
     ("device", |s| fill(s, Page::Device)),
-    ("settings", |s| fill(s, Page::Settings)),
+    ("settings", |s| {
+        fill(s, Page::Settings);
+        s.status.device_name = "Steam Deck".into();
+        s.device_name = rune::TextEdit::new("Steam Deck");
+        s.decky = Some(crate::decky::Decky {
+            plugins: "/home/deck/homebrew/plugins".into(),
+            installed: Some("0.1.0".into()),
+            latest: Some(crate::decky::Release { version: "0.2.0".into(), url: String::new(), sha256: String::new() }),
+            ..Default::default()
+        });
+    }),
+    // Game Mode before the Decky plugin is installed, with an error from a closed password window.
+    ("game-mode", |s| {
+        fill(s, Page::Settings);
+        s.decky = Some(crate::decky::Decky {
+            plugins: "/home/deck/homebrew/plugins".into(),
+            error: Some("Not installed: the password window was closed.".into()),
+            ..Default::default()
+        });
+    }),
     ("activity", |s| {
         fill(s, Page::Activity);
         s.activity = activity();

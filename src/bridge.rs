@@ -5,7 +5,7 @@
 //! through `AppHandle::update`, which runs on the UI thread before the next frame.
 
 use crate::i18n::{t, tf};
-use crate::{autostart, Prefs, State, Tone};
+use crate::{autostart, decky, Prefs, State, Tone};
 use rune::AppHandle;
 use savesync_core::config::{AppPaths, CustomSource};
 use savesync_core::model::{Game, Snapshot, SyncMode, UpdateSnapshot};
@@ -34,6 +34,10 @@ pub enum Cmd {
     RemoveCustom(String),
     AddLibraryDir(String, PathBuf),
     RemoveLibraryDir(String, PathBuf),
+    /// Look for Decky and the plugin; `true` also asks GitHub for a new version right away.
+    DeckyCheck(bool),
+    /// Install or update the Decky plugin.
+    DeckyInstall,
 }
 
 #[derive(Default)]
@@ -129,10 +133,98 @@ async fn run(ui: AppHandle<State>, mut rx: mpsc::UnboundedReceiver<Cmd>) {
         let _ = load_games(&engine, &ui).await;
     }
 
+    // The Decky plugin: look now and every 6 hours.
+    let ui3 = ui.clone();
+    tokio::spawn(async move {
+        loop {
+            check_decky(&ui3, false).await;
+            tokio::time::sleep(decky::CHECK_EVERY).await;
+        }
+    });
+
     while let Some(cmd) = rx.recv().await {
         let (engine, runner, ui) = (engine.clone(), runner.clone(), ui.clone());
         tokio::spawn(async move { handle(cmd, engine, runner, ui).await });
     }
+}
+
+/// Finds Decky and the installed plugin, and asks GitHub for the newest version when the last
+/// answer is older than 6 hours or the user asked.
+async fn check_decky(ui: &AppHandle<State>, asked: bool) {
+    let Some(plugins) = decky::plugins_dir() else {
+        ui.update(|s, _| s.decky = None);
+        return;
+    };
+    let installed = decky::installed(&plugins);
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    ui.update(move |s, _| {
+        let d = s.decky.get_or_insert_with(Default::default);
+        d.plugins = plugins;
+        d.installed = installed;
+        let stale = d.checked_at.is_none_or(|t| t.elapsed() >= decky::CHECK_EVERY);
+        let go = (asked || stale) && !d.checking && !d.installing;
+        if go {
+            d.checking = true;
+            if asked {
+                d.error = None;
+            }
+        }
+        let _ = tx.send(go);
+    });
+    if !rx.await.unwrap_or(false) {
+        return;
+    }
+    let latest = decky::latest().await;
+    ui.update(move |s, _| {
+        let Some(d) = &mut s.decky else { return };
+        d.checking = false;
+        d.checked_at = Some(std::time::Instant::now());
+        match latest {
+            Ok(r) => d.latest = Some(r),
+            // Only say so when someone pressed the button; a quiet check just tries again later.
+            Err(e) if asked => d.error = Some(tf("Could not check for updates: {error}", &[("error", &crate::i18n::msg(&format!("{e:#}")))])),
+            Err(e) => tracing::info!("Decky plugin update check: {e:#}"),
+        }
+        let news = d.update().map(|r| r.version.clone()).filter(|v| s.decky_told.as_ref() != Some(v));
+        if let Some(v) = news {
+            s.decky_told = Some(v.clone());
+            s.notify(tf("Version {v} of the Steam Deck plugin is ready. Update it in Settings.", &[("v", &v)]), Tone::Info);
+        }
+    });
+}
+
+async fn install_decky(ui: &AppHandle<State>) {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    ui.update(move |s, _| {
+        let job = s.decky.as_mut().filter(|d| !d.installing).map(|d| {
+            d.installing = true;
+            d.error = None;
+            (d.plugins.clone(), d.latest.clone())
+        });
+        let _ = tx.send(job);
+    });
+    let Ok(Some((plugins, latest))) = rx.await else { return };
+    let result = async {
+        let release = match latest {
+            Some(r) => r,
+            None => decky::latest().await?,
+        };
+        decky::install(&release, &plugins).await
+    }
+    .await;
+    let installed = decky::installed(&plugins);
+    ui.update(move |s, _| {
+        if let Some(d) = &mut s.decky {
+            d.installing = false;
+            d.installed = installed;
+            if let Err(e) = &result {
+                d.error = Some(format!("{e:#}"));
+            }
+        }
+        if result.is_ok() {
+            s.notify(t("Done. In Game Mode, find SaveSync in the Quick Access menu (the ••• button), under the plug icon."), Tone::Ok);
+        }
+    });
 }
 
 async fn load_games(engine: &Engine, ui: &AppHandle<State>) -> Result<(), String> {
@@ -316,6 +408,8 @@ async fn handle(cmd: Cmd, engine: Arc<Engine>, runner: RunnerHandle, ui: AppHand
                 let p = prefs(&engine);
                 ui.update(move |s, _| s.prefs = Some(p));
             }
+            Cmd::DeckyCheck(asked) => check_decky(&ui, asked).await,
+            Cmd::DeckyInstall => install_decky(&ui).await,
             Cmd::RemoveLibraryDir(launcher, path) => {
                 engine
                     .update_config(|c| {
