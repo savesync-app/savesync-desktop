@@ -25,7 +25,7 @@ jobs:
           - os: ubuntu-22.04
             artifact: SaveSync-linux-x64
             exe: savesync-desktop
-          - os: macos-14
+          - os: macos-latest
             artifact: SaveSync-macos-arm64
             exe: savesync-desktop
     runs-on: ${{ matrix.os }}
