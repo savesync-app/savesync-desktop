@@ -14,8 +14,21 @@ permissions:
   contents: write
 
 jobs:
+  # On a version tag, stop before building when CHANGELOG.md has no entry for it, or when
+  # Cargo.toml has another version (the app and the AUR package go by it).
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          .github/release-notes.sh --title "$GITHUB_REF_NAME"
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "::error::Cargo.toml is $version, not $GITHUB_REF_NAME"; exit 1; }
       - run: shellcheck -S warning linux/install.sh scripts/package-linux.sh src/decky_install.sh
+
   desktop:
+    needs: changelog
     strategy:
       fail-fast: false
       matrix:
@@ -52,6 +65,12 @@ jobs:
     needs: desktop
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Release notes
+        run: .github/release-notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/download-artifact@v4
         with: { path: artifacts }
       # Windows and macOS as zip; Linux as its tarball, with the installer for SteamOS.
@@ -68,4 +87,5 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: out/*
-          generate_release_notes: true
+          name: ${{ github.ref_name }}
+          body_path: ${{ runner.temp }}/notes.md
