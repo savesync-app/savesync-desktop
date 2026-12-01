@@ -222,7 +222,7 @@ impl State {
 
 /// Redraw relative times now and then, and expire the toast.
 fn poll(s: &mut State, _t: f64, tx: &mut Tx) -> bool {
-    let mut changed = false;
+    let mut changed = cfg!(debug_assertions) && demo::load_demo_covers(s);
     if let Some(t) = &s.toast {
         let now = Instant::now();
         if now >= t.until {

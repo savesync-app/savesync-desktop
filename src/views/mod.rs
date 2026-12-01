@@ -232,7 +232,9 @@ fn run_confirm(s: &mut State) {
     }
 }
 
-/// A game's cover: the downloaded art, or a gradient with initials.
+/// A game's cover. Portrait art fills the card; square eShop icons and landscape box art
+/// (SNES, N64, …) sit on a blurred copy of themselves; games without any art get a designed
+/// poster with their title. Same rules as the web console.
 pub fn cover(s: &State, p: &Pal, game: &Game, radius: f32) -> El {
     let (a, b) = ui::placeholder_colors(&game.title);
     let base = el()
@@ -241,26 +243,41 @@ pub fn cover(s: &State, p: &Pal, game: &Game, radius: f32) -> El {
         .radius(radius)
         .linear_gradient(2.8, [(0.0, a), (1.0, b)])
         .border(1.0, p.border);
-    match s.covers.get(&game.id).filter(|i| i.is_ready()) {
-        Some(img) => {
-            let square = img.size().is_some_and(|[w, h]| w as f32 / h.max(1) as f32 > 0.8);
-            if square {
-                // Switch icons are square: blurred backdrop plus the centred icon.
-                base.child(el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(radius).opacity(0.55).blur(18.0)
-                    .pixels_fit(img.pixels(), SurfaceFit::Fill))
-                    .child(col().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().padding(18.0)
-                        .child(el().w_full().aspect_ratio(1.0).radius(12.0).pixels_fit(img.pixels(), SurfaceFit::Fit)))
-            } else {
-                base.pixels_fit(img.pixels(), SurfaceFit::Fill)
-            }
-        }
-        None => base.child(
-            col().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().gap(10.0)
-                .child(text(ui::initials(&game.title)).font(rune::tok::TextStyle::new(34.0, 760.0)).color(rune::Color::WHITE.alpha(0.92)))
-                .child(
-                    row().px(8.0).py(3.0).radius(99.0).fill(rune::Color::BLACK.alpha(0.25))
-                        .child(text(ui::system_short(&game.system).to_uppercase()).font(ty::CAPS).color(rune::Color::WHITE.alpha(0.9))),
-                ),
-        ),
+    let full = || el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0));
+    let Some(img) = s.covers.get(&game.id).filter(|i| i.is_ready()) else { return poster(base, game) };
+    let ratio = img.size().map(|[w, h]| w as f32 / h.max(1) as f32).unwrap_or(0.66);
+    if ratio <= 0.8 {
+        return base.pixels_fit(img.pixels(), SurfaceFit::Fill);
     }
+    let backdrop = full().radius(radius).opacity(0.5).blur(18.0).pixels_fit(img.pixels(), SurfaceFit::Fill);
+    let art = if ratio < 1.15 {
+        col().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().padding(18.0)
+            .child(el().w_full().aspect_ratio(1.0).radius(12.0).shadow(10.0, 24.0, rune::Color::BLACK.alpha(0.45)).pixels_fit(img.pixels(), SurfaceFit::Fit))
+    } else {
+        col().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().px(10.0)
+            .child(el().w_full().aspect_ratio(ratio).radius(4.0).shadow(14.0, 30.0, rune::Color::BLACK.alpha(0.55)).pixels_fit(img.pixels(), SurfaceFit::Fill))
+    };
+    base.child(backdrop).child(art)
+}
+
+/// No art anywhere: a poster with the system and the full title.
+fn poster(base: El, game: &Game) -> El {
+    let white = rune::Color::WHITE;
+    base.child(
+        el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .radial_gradient([0.2, 0.0], [300.0, 220.0], [(0.0, white.alpha(0.16)), (1.0, white.alpha(0.0))]),
+    )
+    .child(
+        el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .linear_gradient(3.14159, [(0.0, rune::Color::BLACK.alpha(0.0)), (0.45, rune::Color::BLACK.alpha(0.0)), (1.0, rune::Color::BLACK.alpha(0.45))]),
+    )
+    .child(
+        col().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).padding(15.0).justify_between()
+            .child(
+                row().self_start().px(9.0).py(3.0).gap(6.0).center_y().radius(99.0).fill(rune::Color::BLACK.alpha(0.28))
+                    .child(el().size(7.0, 7.0).radius(3.5).fill(ui::system_color(&game.system)))
+                    .child(text(ui::system_short(&game.system).to_uppercase()).font(ty::CAPS).color(white)),
+            )
+            .child(text(game.title.clone()).font(rune::tok::TextStyle::new(21.0, 780.0)).color(white).w_full().wrap().max_lines(5)),
+    )
 }

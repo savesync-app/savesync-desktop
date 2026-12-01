@@ -140,7 +140,7 @@ fn card(s: &State, p: &Pal, g: &Game) -> El {
 
     let mut art = col().w_full().radius(ui::R).shadow(12.0, 28.0, p.shadow.alpha(0.7)).child(cover(s, p, g, ui::R));
     if let Some(d) = dot {
-        art = art.child(el().absolute(9.0, 9.0).size(10.0, 10.0).radius(5.0).fill(d).border(2.0, rune::Color::BLACK.alpha(0.35)));
+        art = art.child(el().pin(None, None, Some(10.0), Some(10.0)).size(10.0, 10.0).radius(5.0).fill(d).border(2.0, rune::Color::BLACK.alpha(0.35)));
     }
     if devices > 1 {
         art = art.child(

@@ -164,16 +164,6 @@ pub fn placeholder_colors(seed: &str) -> (Color, Color) {
     (rune::color::oklch(0.45, 0.09, a), rune::color::oklch(0.27, 0.07, b))
 }
 
-pub fn initials(title: &str) -> String {
-    let skip = ["the", "of", "and", "a", "der", "die", "das"];
-    let words: Vec<&str> = title
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty() && !skip.contains(&w.to_lowercase().as_str()))
-        .collect();
-    let s: String = words.iter().take(2).filter_map(|w| w.chars().next()).collect();
-    if s.is_empty() { "?".into() } else { s.to_uppercase() }
-}
-
 // ---- components ---------------------------------------------------------------
 
 #[derive(Clone, Copy, PartialEq)]

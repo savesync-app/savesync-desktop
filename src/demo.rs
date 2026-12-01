@@ -35,6 +35,25 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
 
 const H: i64 = 3_600_000;
 
+/// Development only: `SAVESYNC_DEMO_COVERS=<dir>` loads `<dir>/<game id>.img` as covers in the
+/// demo scenes, so `--snap` previews show real artwork. Returns true when it loaded any.
+pub fn load_demo_covers(s: &mut State) -> bool {
+    let Some(dir) = std::env::var_os("SAVESYNC_DEMO_COVERS") else { return false };
+    if !s.covers.is_empty() || s.games.is_empty() {
+        return false;
+    }
+    let Some(cache) = &s.images else { return false };
+    let dir = std::path::PathBuf::from(dir);
+    for g in &s.games {
+        if let Ok(bytes) = std::fs::read(dir.join(format!("{}.img", g.id))) {
+            let img = cache.load(bytes);
+            let _ = img.wait();
+            s.covers.insert(g.id.clone(), img);
+        }
+    }
+    !s.covers.is_empty()
+}
+
 fn src(device: &str, platform: &str, kind: &str, label: &str, root: &str, mode: SyncMode, ago: i64, now: i64) -> SourceInfo {
     SourceInfo {
         device_id: device.into(),
