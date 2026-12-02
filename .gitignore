@@ -1,3 +1,4 @@
 target/
 *.png
 !res/screenshots/*.png
+!res/icon.png

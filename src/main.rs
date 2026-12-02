@@ -273,6 +273,11 @@ fn main() {
     if !headless && !rune::single_instance("app.savesync.SaveSync") {
         return;
     }
+    // The window's own icon, for the taskbar on Windows and on Linux when no desktop entry
+    // matches (a run from the tarball or from cargo). res/icon.png is res/logo.svg at 256 px.
+    if let Err(e) = rune::set_app_icon(include_bytes!("../res/icon.png")) {
+        tracing::warn!("app icon: {e}");
+    }
     let minimized = args.iter().any(|a| a == "--minimized");
     // The language picked in Settings, else the system's. Previews (`--snap`) are English, as the
     // README's pictures are; SAVESYNC_LANG=de shows them in another language.
