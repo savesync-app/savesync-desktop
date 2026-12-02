@@ -22,7 +22,7 @@ pub fn view(s: &State, p: &Pal) -> El {
             ui::para(t("Enter the address of your SaveSync server and a pairing code from its web console (Devices → Add device). The admin password works too."), ty::BODY, p.text2),
         )
         .child(field(p, &t("Server address"), &t("Also works behind a reverse proxy, with https."), ui::input(p, &s.server, "server", &t("nas.local or saves.example.com")).on_edit(|s: &mut State| &mut s.server)))
-        .child(field(p, &t("Pairing code or admin password"), "", ui::input(p, &s.secret, "secret", "ABC-123").secure().on_edit(|s: &mut State| &mut s.secret).on_submit(|s: &mut State, _| submit(s))))
+        .child(field(p, &t("Pairing code or admin password"), "", ui::input(p, &s.secret, "secret", "ABC-123").on_edit(|s: &mut State| &mut s.secret).on_submit(|s: &mut State, _| submit(s))))
         .child(field(p, &t("This device's name"), "", ui::input(p, &s.device_name, "name", &t("Gaming PC")).on_edit(|s: &mut State| &mut s.device_name)));
     if let Some(e) = &s.connect_error {
         form = form.child(row().w_full().px(12.0).py(10.0).radius(10.0).fill(p.danger.alpha(0.14)).child(ui::para(e.clone(), ty::BODY_M, p.danger)));
