@@ -16,17 +16,17 @@ mod fmt;
 mod i18n;
 #[cfg(test)]
 mod scroll_tests;
+mod tray;
 mod ui;
 mod views;
 
 use bridge::{Cmd, Cmds};
-use rune::{App, AppSpec, Image, ImageCache, TextEdit, Tray, TrayEvent, TrayIcon, TrayItem, TraySpec, Tx};
+use rune::{App, AppSpec, Image, ImageCache, TextEdit, Tray, TrayEvent, TrayItem, TraySpec, Tx};
 use savesync_core::config::CustomSource;
 use savesync_core::model::{Activity, FileEntry, Game, Snapshot};
 use savesync_core::sync::EngineStatus;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, PartialEq, Debug)]
@@ -77,6 +77,8 @@ pub struct Prefs {
     pub library_dirs: BTreeMap<String, Vec<PathBuf>>,
     /// The language picked in Settings; None: the system's.
     pub language: Option<String>,
+    /// The tray icon: `white`, `black`, None for the logo in color.
+    pub tray_icon: Option<String>,
 }
 
 pub struct Detail {
@@ -287,12 +289,13 @@ fn main() {
         tracing::warn!("app icon: {e}");
     }
     let minimized = args.iter().any(|a| a == "--minimized");
+    let config = (!headless).then(|| savesync_core::config::AppPaths::detect().load_config().ok()).flatten();
     // The language picked in Settings, else the system's. Previews (`--snap`) are English, as the
     // README's pictures are; SAVESYNC_LANG=de shows them in another language.
     let lang = match std::env::var("SAVESYNC_LANG").ok().and_then(|c| savesync_core::i18n::Lang::from_code(&c)) {
         Some(l) => l,
         None if headless => savesync_core::i18n::Lang::En,
-        None => i18n::resolve(savesync_core::config::AppPaths::detect().load_config().ok().and_then(|c| c.language).as_deref()),
+        None => i18n::resolve(config.as_ref().and_then(|c| c.language.as_deref())),
     };
     i18n::set(lang);
     if headless {
@@ -324,11 +327,13 @@ fn main() {
     });
 
     // Tray: keeps SaveSync reachable while the window is closed.
-    let tray_slot: Arc<Mutex<Option<Tray>>> = Arc::new(Mutex::new(None));
     if !headless {
+        // The setting's look from the start, so the colored logo does not flash first.
+        let style = tray::Style::from_setting(config.as_ref().and_then(|c| c.tray_icon.as_deref()));
+        tray::set_style(style);
         let h = handle.clone();
         let cmds = cmds.clone();
-        let spec = TraySpec::new("app.savesync.desktop", "SaveSync", tray_icon())
+        let spec = TraySpec::new("app.savesync.desktop", "SaveSync", tray::icon(style, 0))
             .tooltip("SaveSync")
             .menu(vec![
                 TrayItem::action("open", i18n::t("Open SaveSync")),
@@ -353,51 +358,12 @@ fn main() {
             },
             _ => {}
         }) {
-            Ok(tray) => *tray_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(tray),
+            Ok(tray) => tray::run(tray),
             Err(e) => tracing::warn!("tray icon unavailable: {e}"),
         }
     }
 
     app.run();
-    drop(tray_slot);
+    tray::stop();
 }
 
-/// The logo as tray pixels: gradient rounded square with a white sync glyph.
-fn tray_icon() -> TrayIcon {
-    const N: u32 = 64;
-    let mut px = vec![0u8; (N * N * 4) as usize];
-    let (a, b) = ([0x8b, 0x7b, 0xff], [0x2d, 0xd4, 0xbf]);
-    let c = (N as f32 - 1.0) / 2.0;
-    for y in 0..N {
-        for x in 0..N {
-            let (fx, fy) = (x as f32, y as f32);
-            // Rounded square coverage.
-            let r = 14.0;
-            let dx = (fx - c).abs() - (c - r);
-            let dy = (fy - c).abs() - (c - r);
-            let outside = (dx.max(0.0).powi(2) + dy.max(0.0).powi(2)).sqrt() - r;
-            let cover = (0.5 - outside).clamp(0.0, 1.0);
-            if cover <= 0.0 {
-                continue;
-            }
-            let t = ((fx + fy) / (2.0 * N as f32)).clamp(0.0, 1.0);
-            let mut rgb = [0f32; 3];
-            for i in 0..3 {
-                rgb[i] = a[i] as f32 * (1.0 - t) + b[i] as f32 * t;
-            }
-            // White ring with a gap (the sync glyph) and a centre square.
-            let d = ((fx - c).powi(2) + (fy - c).powi(2)).sqrt();
-            let ang = (fy - c).atan2(fx - c);
-            let in_gap = (ang > -0.9 && ang < -0.35) || (ang > 2.25 && ang < 2.8);
-            let ring = (2.6 - (d - 17.0).abs()).clamp(0.0, 1.0) * if in_gap { 0.0 } else { 1.0 };
-            let square = if (fx - c).abs() < 5.0 && (fy - c).abs() < 5.0 { 1.0 } else { 0.0 };
-            let white = ring.max(square);
-            let i = ((y * N + x) * 4) as usize;
-            for k in 0..3 {
-                px[i + k] = (rgb[k] * (1.0 - white) + 255.0 * white) as u8;
-            }
-            px[i + 3] = (cover * 255.0) as u8;
-        }
-    }
-    TrayIcon::rgba(N, N, px)
-}

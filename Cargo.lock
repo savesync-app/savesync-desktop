@@ -3732,6 +3732,7 @@ dependencies = [
  "chrono",
  "dirs",
  "reqwest",
+ "resvg",
  "rune",
  "savesync-core",
  "serde_json",

@@ -109,10 +109,11 @@ not fit gets a **Wrong folder** mark.
 <summary>Settings</summary>
 
 The app speaks English, German, Spanish, French, Italian and Portuguese (Brazil), in the language of
-your computer. Change it under **Language**.
+your computer. Change it under **Language**. The tray icon turns while SaveSync syncs; under
+**Tray icon** it can be white or black instead of the colored logo.
 
 <p align="center">
-  <img src="res/screenshots/settings.png" alt="Settings: device name, sync after a game saves, full check every 15 minutes, start with the computer, pause, and the language" width="620">
+  <img src="res/screenshots/settings.png" alt="Settings: device name, sync after a game saves, full check every 15 minutes, start with the computer, the tray icon in color, white or black, pause, and the language" width="620">
 </p>
 
 </details>

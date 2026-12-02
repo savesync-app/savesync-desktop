@@ -55,6 +55,7 @@ pub fn view(s: &State, p: &Pal) -> El {
         .child(toggle(p, "autostart", &t("Start with my computer"), &t("Runs quietly in the tray."), prefs.autostart, |s, v| {
             s.send(Cmd::SetPrefs(PrefsPatch { autostart: Some(v), ..Default::default() }))
         }))
+        .child(tray_icon(p, prefs.tray_icon.as_deref()))
         .child(toggle(p, "paused", &t("Pause syncing"), &t("Nothing is uploaded or downloaded until you resume."), prefs.paused, |s, v| {
             s.send(Cmd::SetPrefs(PrefsPatch { paused: Some(v), ..Default::default() }))
         }));
@@ -140,6 +141,35 @@ fn game_mode(s: &State, p: &Pal) -> Option<El> {
         ty::SMALL,
         p.text3,
     )))
+}
+
+/// The tray icon: the logo in color, or white or black to fit the taskbar.
+fn tray_icon(p: &Pal, current: Option<&str>) -> El {
+    let current = match current {
+        Some("white") => "white",
+        Some("black") => "black",
+        _ => "color",
+    };
+    let choice = ui::segmented::<State>(
+        p,
+        "tray-icon",
+        current,
+        &[("color", t("Color")), ("white", t("White")), ("black", t("Black"))],
+        |v| {
+            Box::new(move |s: &mut State, _| {
+                let value = if v == "color" { String::new() } else { v.to_string() };
+                if let Some(p) = &mut s.prefs {
+                    p.tray_icon = (!value.is_empty()).then(|| value.clone());
+                }
+                s.send(Cmd::SetPrefs(PrefsPatch { tray_icon: Some(value), ..Default::default() }));
+            })
+        },
+    );
+    row().w_full().gap(16.0).center_y()
+        .child(col().grow(1.0).min_w(0.0).gap(2.0)
+            .child(text(t("Tray icon")).font(ty::BODY_M).color(p.text))
+            .child(ui::para(t("White or black can fit your taskbar better. It turns while SaveSync syncs."), ty::SMALL, p.text3)))
+        .child(choice)
 }
 
 /// Language: the system's, or one picked here. It changes at once.

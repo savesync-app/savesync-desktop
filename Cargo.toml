@@ -27,6 +27,8 @@ anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 sys-locale = "0.3"
+# Draws the tray icon from the logo. Same resvg as Rune.
+resvg = { version = "0.45", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"

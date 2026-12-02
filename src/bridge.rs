@@ -53,6 +53,8 @@ pub struct PrefsPatch {
     pub autostart: Option<bool>,
     /// A language code, or "" for the system's.
     pub language: Option<String>,
+    /// `white`, `black`, or "" for the logo in color.
+    pub tray_icon: Option<String>,
 }
 
 pub type Cmds = mpsc::UnboundedSender<Cmd>;
@@ -68,6 +70,7 @@ fn prefs(engine: &Engine) -> Prefs {
         custom: c.custom,
         library_dirs: c.library_dirs,
         language: c.language,
+        tray_icon: c.tray_icon,
     }
 }
 
@@ -128,6 +131,7 @@ async fn run(ui: AppHandle<State>, mut rx: mpsc::UnboundedReceiver<Cmd>) {
     let ui2 = ui.clone();
     tokio::spawn(async move {
         while let Ok(st) = events.recv().await {
+            crate::tray::set_syncing(st.phase == savesync_core::sync::Phase::Syncing);
             let changed = st.phase == savesync_core::sync::Phase::Idle
                 && st.report.as_ref().is_some_and(|r| r.uploaded + r.downloaded + r.conflicts > 0);
             ui2.update(move |s, _| {
@@ -384,10 +388,14 @@ async fn handle(cmd: Cmd, engine: Arc<Engine>, runner: RunnerHandle, ui: AppHand
                         if let Some(l) = &p.language {
                             c.language = (!l.is_empty()).then(|| l.clone());
                         }
+                        if let Some(icon) = &p.tray_icon {
+                            c.tray_icon = (!icon.is_empty()).then(|| icon.clone());
+                        }
                     })
                     .map_err(msg)?;
                 runner.config_changed();
                 let p = prefs(&engine);
+                crate::tray::set_style(crate::tray::Style::from_setting(p.tray_icon.as_deref()));
                 ui.update(move |s, _| s.prefs = Some(p));
             }
             Cmd::AddCustom { title, system, path } => {
