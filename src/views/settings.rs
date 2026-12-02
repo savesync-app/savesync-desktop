@@ -143,21 +143,21 @@ fn game_mode(s: &State, p: &Pal) -> Option<El> {
     )))
 }
 
-/// The tray icon: the logo in color, or white or black to fit the taskbar.
+/// The tray icon: white, black for a light taskbar, or the logo in color.
 fn tray_icon(p: &Pal, current: Option<&str>) -> El {
     let current = match current {
-        Some("white") => "white",
+        Some("color") => "color",
         Some("black") => "black",
-        _ => "color",
+        _ => "white",
     };
     let choice = ui::segmented::<State>(
         p,
         "tray-icon",
         current,
-        &[("color", t("Color")), ("white", t("White")), ("black", t("Black"))],
+        &[("white", t("White")), ("black", t("Black")), ("color", t("Color"))],
         |v| {
             Box::new(move |s: &mut State, _| {
-                let value = if v == "color" { String::new() } else { v.to_string() };
+                let value = if v == "white" { String::new() } else { v.to_string() };
                 if let Some(p) = &mut s.prefs {
                     p.tray_icon = (!value.is_empty()).then(|| value.clone());
                 }
@@ -168,7 +168,7 @@ fn tray_icon(p: &Pal, current: Option<&str>) -> El {
     row().w_full().gap(16.0).center_y()
         .child(col().grow(1.0).min_w(0.0).gap(2.0)
             .child(text(t("Tray icon")).font(ty::BODY_M).color(p.text))
-            .child(ui::para(t("White or black can fit your taskbar better. It turns while SaveSync syncs."), ty::SMALL, p.text3)))
+            .child(ui::para(t("Black fits a light taskbar. The icon turns while SaveSync syncs."), ty::SMALL, p.text3)))
         .child(choice)
 }
 

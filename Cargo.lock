@@ -3703,7 +3703,7 @@ dependencies = [
 [[package]]
 name = "savesync-core"
 version = "0.1.0"
-source = "git+https://github.com/savesync-app/savesync?branch=main#14eb6a484c29933c88098cffb35ddaf41af767ed"
+source = "git+https://github.com/savesync-app/savesync?branch=main#4d943e7e643bccff5fd6672bdcef9bb65c2dfdcc"
 dependencies = [
  "anyhow",
  "blake3",

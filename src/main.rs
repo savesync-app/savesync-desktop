@@ -77,7 +77,7 @@ pub struct Prefs {
     pub library_dirs: BTreeMap<String, Vec<PathBuf>>,
     /// The language picked in Settings; None: the system's.
     pub language: Option<String>,
-    /// The tray icon: `white`, `black`, None for the logo in color.
+    /// The tray icon: `black`, `color` for the logo, None for white.
     pub tray_icon: Option<String>,
 }
 

@@ -53,7 +53,7 @@ pub struct PrefsPatch {
     pub autostart: Option<bool>,
     /// A language code, or "" for the system's.
     pub language: Option<String>,
-    /// `white`, `black`, or "" for the logo in color.
+    /// `black`, `color` for the logo, or "" for white.
     pub tray_icon: Option<String>,
 }
 

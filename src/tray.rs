@@ -1,5 +1,5 @@
-//! The tray icon: SaveSync's logo, its arrows turning while it syncs. In color, or in one color
-//! (white or black) for a panel where the colored tile stands out.
+//! The tray icon: SaveSync's logo, its arrows turning while it syncs. White by default, black for
+//! a light panel, or the logo in color.
 
 use rune::{Tray, TrayIcon};
 use std::collections::HashMap;
@@ -8,19 +8,19 @@ use std::time::Duration;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub enum Style {
-    #[default]
     Color,
+    #[default]
     White,
     Black,
 }
 
 impl Style {
-    /// From the setting: `white`, `black`, else color.
+    /// From the setting: `color`, `black`, else white.
     pub fn from_setting(value: Option<&str>) -> Self {
         match value {
-            Some("white") => Style::White,
+            Some("color") => Style::Color,
             Some("black") => Style::Black,
-            _ => Style::Color,
+            _ => Style::White,
         }
     }
 }
@@ -31,7 +31,7 @@ struct Look {
     syncing: bool,
 }
 
-static LOOK: Mutex<Look> = Mutex::new(Look { style: Style::Color, syncing: false });
+static LOOK: Mutex<Look> = Mutex::new(Look { style: Style::White, syncing: false });
 static CHANGED: Condvar = Condvar::new();
 static TRAY: Mutex<Option<Tray>> = Mutex::new(None);
 
