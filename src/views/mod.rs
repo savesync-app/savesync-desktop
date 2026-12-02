@@ -4,6 +4,7 @@ mod activity;
 mod connect;
 mod device;
 mod game;
+mod launchers;
 mod library;
 mod settings;
 
@@ -26,6 +27,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             Page::Library => library::view(s, &p),
             Page::Game(_) => game::view(s, &p),
             Page::Device => device::view(s, &p),
+            Page::Launchers => launchers::view(s, &p),
             Page::Activity => activity::view(s, &p),
             Page::Settings => settings::view(s, &p),
         };
@@ -54,6 +56,7 @@ fn page_key(p: &Page) -> &str {
         Page::Library => "library",
         Page::Game(id) => id,
         Page::Device => "device",
+        Page::Launchers => "launchers",
         Page::Activity => "activity",
         Page::Settings => "settings",
     }
@@ -75,6 +78,7 @@ fn sidebar(s: &State, p: &Pal) -> El {
     let nav = [
         (Page::Library, t("Library"), "library"),
         (Page::Device, t("This device"), "device"),
+        (Page::Launchers, t("Launchers"), "gamepad"),
         (Page::Activity, t("Activity"), "activity"),
         (Page::Settings, t("Settings"), "settings"),
     ];

@@ -18,6 +18,10 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.detail = Some(Detail { snapshots: snapshots(&g.id), game: g, expanded: None, files: None });
     }),
     ("device", |s| fill(s, Page::Device)),
+    ("launchers", |s| {
+        fill(s, Page::Launchers);
+        s.apps = Some(apps());
+    }),
     ("settings", |s| {
         fill(s, Page::Settings);
         s.status.device_name = "Steam Deck".into();
@@ -149,7 +153,12 @@ fn fill(s: &mut State, page: Page) {
         game_id: Some(id.into()),
         title: title.into(),
         system: system.into(),
-        kind: label.to_lowercase(),
+        // The kinds the adapters give, so the Launchers page counts them.
+        kind: match label {
+            "Steam Cloud" => "steam-cloud".into(),
+            l if l.ends_with("Recompiled") => "recomp".into(),
+            l => l.to_lowercase(),
+        },
         label: label.into(),
         root: root.into(),
         mode,
@@ -245,4 +254,31 @@ fn activity() -> Vec<Activity> {
         a(2, 3 * 24 * H, "upload", "Stardew Valley", "New checkpoint from Gaming PC (Hydra)"),
         a(1, 5 * 24 * H, "new", "Super Mario Odyssey", "Found Super Mario Odyssey (Eden)"),
     ]
+}
+
+/// The Launchers page of a Windows gaming PC: some found, one folder set by hand, one wrong
+/// folder, one turned off.
+fn apps() -> Vec<savesync_core::adapters::apps::App> {
+    let mut list = savesync_core::adapters::apps::catalog();
+    list.retain(|a| !matches!(a.id.as_str(), "heroic" | "lutris" | "bottles" | "wine"));
+    for a in &mut list {
+        let found: &[&str] = match a.id.as_str() {
+            "steam" => &["C:/Program Files (x86)/Steam"],
+            "hydra" => &["C:/Users/felix/Downloads"],
+            "ankergames" => &["D:/AnkerGames"],
+            "retroarch" => &["C:/RetroArch-Win64/saves"],
+            "eden" => &["C:/Users/felix/AppData/Roaming/eden"],
+            "recomp" => &["C:/Users/felix/AppData/Local/Zelda64Recompiled/saves", "C:/Users/felix/AppData/Roaming/UnleashedRecomp/save"],
+            _ => &[],
+        };
+        a.found = found.iter().map(Into::into).collect();
+        a.added = match a.id.as_str() {
+            "hydra" => vec![("D:/Games/Hydra".into(), true)],
+            "dolphin" => vec![("C:/Users/felix/Documents/Dolphin Emulator".into(), true)],
+            "ryujinx" => vec![("D:/Emulators/Ryujinx".into(), false)],
+            _ => vec![],
+        };
+        a.enabled = a.id != "yuzu";
+    }
+    list
 }

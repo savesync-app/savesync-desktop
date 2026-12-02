@@ -1,4 +1,4 @@
-//! This device: every save location found here, how it syncs, extra folders and launcher libraries.
+//! This device: every save location found here, how it syncs, and extra folders.
 
 use super::{page, page_head};
 use crate::bridge::Cmd;
@@ -68,7 +68,7 @@ pub fn view(s: &State, p: &Pal) -> El {
         out = out.child(c);
     }
 
-    out.child(libraries(s, p)).child(custom(s, p))
+    out.child(custom(s, p))
 }
 
 fn source_row(s: &State, p: &Pal, src: &SourceStatus) -> El {
@@ -168,43 +168,6 @@ fn add_folder(s: &State, p: &Pal) -> El {
                 .child(ui::button(p, "folder-cancel", &t("Cancel"), Variant::Ghost).on_press(|s: &mut State| s.adding_folder = false))
                 .child(choose),
         )
-}
-
-fn libraries(s: &State, p: &Pal) -> El {
-    let Some(prefs) = &s.prefs else { return el() };
-    let mut c = ui::card(p).padding(20.0).gap(14.0)
-        .child(ui::section_title(p, &t("Launcher libraries")))
-        .child(ui::para(t("Saves in AppData, Documents and Wine prefixes are found without this. Point SaveSync at your game folders so it can name the launcher and find saves kept inside a game's own folder."), ty::SMALL, p.text2));
-    for (id, label) in [("hydra", "Hydra Launcher"), ("ankergames", "AnkerGames")] {
-        let launcher = id.to_string();
-        let mut block = col().padding(14.0).gap(8.0).radius(ui::R).fill(p.surface2).border(1.0, p.border).child(
-            row().gap(10.0).center_y()
-                .child(text(label).font(ty::BODY_M).color(p.text).grow(1.0))
-                .child(ui::button(p, &format!("lib-add-{id}"), &t("Add folder"), Variant::Secondary).h(30.0).on_press_tx(move |_: &mut State, tx: &mut Tx| {
-                    let launcher = launcher.clone();
-                    let opts = FileDialogOptions { title: t("Choose the folder your games are installed in"), ..Default::default() };
-                    tx.open_folder(opts, move |s: &mut State, result, _| {
-                        if let Ok(Some(path)) = result {
-                            s.send(Cmd::AddLibraryDir(launcher.clone(), path));
-                        }
-                    });
-                })),
-        );
-        for dir in prefs.library_dirs.get(id).into_iter().flatten() {
-            let (l, d) = (id.to_string(), dir.clone());
-            block = block.child(
-                row().gap(8.0).center_y()
-                    .child(text(dir.display().to_string()).font(ty::MONO).color(p.text2).truncate_head().grow(1.0))
-                    .child(
-                        el().size(26.0, 26.0).center().radius(7.0).hover_fill(p.hover).cursor(rune::Cursor::Pointer)
-                            .child(ui::icon("x", 14.0, p.text3))
-                            .on_press(move |s: &mut State| s.send(Cmd::RemoveLibraryDir(l.clone(), d.clone()))),
-                    ),
-            );
-        }
-        c = c.child(block);
-    }
-    c
 }
 
 fn custom(s: &State, p: &Pal) -> El {

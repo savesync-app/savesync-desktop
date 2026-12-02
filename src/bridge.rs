@@ -7,6 +7,7 @@
 use crate::i18n::{t, tf};
 use crate::{autostart, decky, Prefs, State, Tone};
 use rune::AppHandle;
+use savesync_core::adapters::apps;
 use savesync_core::config::{AppPaths, CustomSource};
 use savesync_core::model::{Game, Snapshot, SyncMode, UpdateSnapshot};
 use savesync_core::runner::{self, RunnerHandle};
@@ -32,8 +33,11 @@ pub enum Cmd {
     SetPrefs(PrefsPatch),
     AddCustom { title: String, system: String, path: PathBuf },
     RemoveCustom(String),
-    AddLibraryDir(String, PathBuf),
-    RemoveLibraryDir(String, PathBuf),
+    /// Find every launcher and emulator, for the Launchers page.
+    LoadApps,
+    SetAppEnabled(String, bool),
+    AddAppDir(String, PathBuf),
+    RemoveAppDir(String, PathBuf),
     /// Look for Decky and the plugin; `true` also asks GitHub for a new version right away.
     DeckyCheck(bool),
     /// Install or update the Decky plugin.
@@ -64,6 +68,15 @@ fn prefs(engine: &Engine) -> Prefs {
         custom: c.custom,
         library_dirs: c.library_dirs,
         language: c.language,
+    }
+}
+
+
+/// Looks for every launcher and emulator off the async threads: it reads many folders.
+async fn load_apps(engine: &Engine, ui: &AppHandle<State>) {
+    let config = engine.config();
+    if let Ok(list) = tokio::task::spawn_blocking(move || apps::list(&config)).await {
+        ui.update(move |s, _| s.apps = Some(list));
     }
 }
 
@@ -395,32 +408,24 @@ async fn handle(cmd: Cmd, engine: Arc<Engine>, runner: RunnerHandle, ui: AppHand
                 let p = prefs(&engine);
                 ui.update(move |s, _| s.prefs = Some(p));
             }
-            Cmd::AddLibraryDir(launcher, path) => {
-                engine
-                    .update_config(|c| {
-                        let dirs = c.library_dirs.entry(launcher).or_default();
-                        if !dirs.contains(&path) {
-                            dirs.push(path);
-                        }
-                    })
-                    .map_err(msg)?;
+            Cmd::LoadApps => load_apps(&engine, &ui).await,
+            Cmd::SetAppEnabled(id, on) => {
+                engine.update_config(|c| apps::set_enabled(c, &id, on)).map_err(msg)?;
                 runner.kick(SyncFilter::All);
-                let p = prefs(&engine);
-                ui.update(move |s, _| s.prefs = Some(p));
+                load_apps(&engine, &ui).await;
+            }
+            Cmd::AddAppDir(id, path) => {
+                engine.update_config(|c| apps::add_dir(c, &id, path)).map_err(msg)?;
+                runner.kick(SyncFilter::All);
+                load_apps(&engine, &ui).await;
+            }
+            Cmd::RemoveAppDir(id, path) => {
+                engine.update_config(|c| apps::remove_dir(c, &id, &path)).map_err(msg)?;
+                runner.kick(SyncFilter::All);
+                load_apps(&engine, &ui).await;
             }
             Cmd::DeckyCheck(asked) => check_decky(&ui, asked).await,
             Cmd::DeckyInstall => install_decky(&ui).await,
-            Cmd::RemoveLibraryDir(launcher, path) => {
-                engine
-                    .update_config(|c| {
-                        if let Some(d) = c.library_dirs.get_mut(&launcher) {
-                            d.retain(|p| p != &path);
-                        }
-                    })
-                    .map_err(msg)?;
-                let p = prefs(&engine);
-                ui.update(move |s, _| s.prefs = Some(p));
-            }
         }
         Ok(())
     }

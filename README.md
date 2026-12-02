@@ -93,6 +93,19 @@ Every save on this PC, by launcher or by state. Set one to **Sync**, **Backup** 
 </details>
 
 <details>
+<summary>Launchers</summary>
+
+Every launcher and emulator SaveSync knows, and whether it found them on this PC. Turn off what you
+do not use. When one was not found, **Choose folder** points SaveSync at it, and a folder that does
+not fit gets a **Wrong folder** mark.
+
+<p align="center">
+  <img src="res/screenshots/launchers.png" alt="Launchers and emulators: Steam, Hydra, AnkerGames, RetroArch, Eden and Dolphin found, Ryujinx with a wrong folder, each with a switch" width="720">
+</p>
+
+</details>
+
+<details>
 <summary>Settings</summary>
 
 The app speaks English, German, Spanish, French, Italian and Portuguese (Brazil), in the language of

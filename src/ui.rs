@@ -265,12 +265,13 @@ pub fn segmented<S: 'static>(
 }
 
 /// A switch with a label and description.
-pub fn toggle_row(p: &Pal, key: &str, label: &str, desc: &str, on: bool) -> El {
+/// An on/off switch. `label` is for screen readers.
+pub fn switch(p: &Pal, key: &str, label: &str, on: bool) -> El {
     let knob = el().key(format!("{key}-knob")).size(17.0, 17.0).radius(8.5).fill(Color::WHITE)
         .shadow(1.0, 3.0, c("#000000").alpha(0.35))
         .absolute(if on { 20.0 } else { 3.0 }, 3.0)
         .motion(rune::tok::motion::SNAPPY);
-    let track = el()
+    el()
         .key(format!("{key}-track"))
         .role("switch")
         .label(label)
@@ -280,7 +281,12 @@ pub fn toggle_row(p: &Pal, key: &str, label: &str, desc: &str, on: bool) -> El {
         .radius(11.5)
         .fill(if on { p.accent } else { p.surface3 })
         .motion(rune::tok::motion::SNAPPY)
-        .child(knob);
+        .cursor(rune::Cursor::Pointer)
+        .child(knob)
+}
+
+pub fn toggle_row(p: &Pal, key: &str, label: &str, desc: &str, on: bool) -> El {
+    let track = switch(p, key, label, on);
     let mut texts = col().grow(1.0).min_w(0.0).gap(2.0).child(text(label.to_string()).font(ty::BODY_M).color(p.text));
     if !desc.is_empty() {
         texts = texts.child(para(desc, ty::SMALL, p.text3));

@@ -34,6 +34,7 @@ pub enum Page {
     Library,
     Game(String),
     Device,
+    Launchers,
     Activity,
     Settings,
 }
@@ -106,6 +107,10 @@ pub struct State {
     pub connecting: bool,
     pub connect_error: Option<String>,
     pub prefs: Option<Prefs>,
+    /// Every launcher and emulator, once the Launchers page asked for them.
+    pub apps: Option<Vec<savesync_core::adapters::apps::App>>,
+    /// The Launchers page also lists the ones that were not found.
+    pub apps_all: bool,
     pub folder_title: TextEdit,
     pub folder_system: &'static str,
     pub adding_folder: bool,
@@ -144,6 +149,8 @@ impl State {
             connecting: false,
             connect_error: None,
             prefs: None,
+            apps: None,
+            apps_all: false,
             folder_title: TextEdit::new(""),
             folder_system: "pc",
             adding_folder: false,
@@ -184,6 +191,7 @@ impl State {
                 self.send(Cmd::LoadGame(id.clone()));
             }
             Page::Activity => self.send(Cmd::LoadActivity),
+            Page::Launchers => self.send(Cmd::LoadApps),
             Page::Library => self.send(Cmd::LoadGames),
             Page::Settings => self.send(Cmd::DeckyCheck(false)),
             _ => {}
